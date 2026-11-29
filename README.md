@@ -18,11 +18,15 @@ without Google access.
 
 ---
 
-> **বিস্তারিত ডকুমেন্ট: [docs/](docs/README.md)।** এখানে আছে অন্য project-এর compose-এ কী
-> করতে হবে ([other-projects](docs/other-projects.md)), সব setting ([configuration](docs/configuration.md)),
-> রোজকার কাজ ([operations](docs/operations.md)), server হারালে পুরো restore
-> ([disaster-recovery](docs/disaster-recovery.md)), ERP webhook ([integration](docs/integration.md)),
-> ভেতরের কাজ ([internals](docs/internals.md)) আর development ([development](docs/development.md))।
+> **কোনটার পর কোনটা করবেন (ধাপ ১-১০): [docs/README.md](docs/README.md)।**
+> বিস্তারিত ডকুমেন্ট, ক্রম অনুযায়ী:
+> [01-configuration](docs/01-configuration.md) ·
+> [02-other-projects](docs/02-other-projects.md) ·
+> [03-operations](docs/03-operations.md) ·
+> [04-integration](docs/04-integration.md) ·
+> [05-disaster-recovery](docs/05-disaster-recovery.md) ·
+> [06-internals](docs/06-internals.md) ·
+> [07-development](docs/07-development.md)
 
 ## সূচিপত্র
 
@@ -273,7 +277,7 @@ sh scripts/update.sh v1.1        # (make update V=v1.1)
 
 ## ৮. অন্য compose প্রজেক্ট কীভাবে ব্যবহার করবে
 
-ধাপে ধাপে পুরো নির্দেশনা আর সম্পূর্ণ compose উদাহরণ: **[docs/other-projects.md](docs/other-projects.md)**।
+ধাপে ধাপে পুরো নির্দেশনা আর সম্পূর্ণ compose উদাহরণ: **[docs/other-projects.md](docs/02-other-projects.md)**।
 নিচে সংক্ষেপ।
 
 উদাহরণ: [deploy/examples/any-app/compose.snippet.yml](deploy/examples/any-app/compose.snippet.yml)

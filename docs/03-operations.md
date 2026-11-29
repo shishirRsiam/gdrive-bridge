@@ -43,14 +43,14 @@ last success: 212s ago
 | প্রতি মাস | server-এর disk | `df -h /var/backups/postgres /srv` |
 | নতুন version এলে | release notes দেখে upgrade | [৪](#৪-upgrade-ও-rollback) |
 
-webhook চালু থাকলে (`NOTIFY_WEBHOOK_URL`, [integration.md](integration.md)) সাপ্তাহিক check-এর
+webhook চালু থাকলে (`NOTIFY_WEBHOOK_URL`, [integration.md](04-integration.md)) সাপ্তাহিক check-এর
 বেশিরভাগটাই ERP নিজে করতে পারে।
 
 ## ৩. সাধারণ পরিবর্তন
 
 ### নতুন project-কে outbox দেওয়া
 
-পুরো ধাপ: [other-projects.md](other-projects.md)। সংক্ষেপে:
+পুরো ধাপ: [other-projects.md](02-other-projects.md)। সংক্ষেপে:
 
 ```sh
 nano .env                 # OUTBOX_PROJECTS=odoo,pg,misc,newapp
@@ -65,7 +65,7 @@ docker compose exec uploader touch /state/run-now
 sh scripts/status.sh
 ```
 
-restart লাগে না, কারণ প্রতি run-এ ফাইল নতুন করে পড়া হয়। নিয়ম: [configuration.md](configuration.md#২-jobsconf)।
+restart লাগে না, কারণ প্রতি run-এ ফাইল নতুন করে পড়া হয়। নিয়ম: [configuration.md](01-configuration.md#২-jobsconf)।
 retention কমালে পরের run-এই পুরোনো ফাইল মুছে যাবে। আগে
 `sh scripts/drive-ls.sh servers/<HOST_LABEL>/...` দিয়ে দেখে নিন কী কী যাবে।
 

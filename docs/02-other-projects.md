@@ -154,7 +154,7 @@ services:
 - ✅ `.part` নামে লিখে শেষে `mv` করুন
 - ✅ নামে তারিখ-সময় রাখুন
 - ✅ ফাইল চলে যাবে ধরে নিন: upload-এর পর local কপি থাকে না। local কপি রাখতে চাইলে নিজের
-  কোনো folder-এ রাখুন, আর তার জন্য আলাদা `copy` job দিন ([configuration.md](configuration.md#২-jobsconf))
+  কোনো folder-এ রাখুন, আর তার জন্য আলাদা `copy` job দিন ([configuration.md](01-configuration.md#২-jobsconf))
 - ❌ outbox-এ এমন কিছু রাখবেন না যেটা app আবার পড়বে
 - ❌ পুরো `/srv/gdrive-outbox` mount করবেন না
 - ❌ token, password বা `.env` পাঠাবেন না: Drive-এ সেগুলো encrypted থাকে না
@@ -259,7 +259,7 @@ gdrive-bridge সেটা `gdrive:servers/<HOST_LABEL>/pg-backups/daily/`-এ �
 - **Drive:** gdrive-bridge রাখে শুধু `daily/`, 60 দিন।
 
 server হারালে Drive-এ থাকে শেষ 60 দিনের দৈনিক dump। আরো পুরোনো মাসিক কপি চাইলে
-[configuration.md](configuration.md#উদাহরণ)-এর `monthly` job দেখুন।
+[configuration.md](01-configuration.md#উদাহরণ)-এর `monthly` job দেখুন।
 
 ---
 

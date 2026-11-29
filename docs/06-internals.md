@@ -131,7 +131,7 @@ pipe-এর ভেতরে rclone-এর exit code হারায়, তা�
 
 | ফাইল | কে লেখে | মানে |
 |------|---------|------|
-| `last_run.json` | uploader, প্রতি run-এ (tmp + mv) | শেষ run-এর পুরো ফল ([integration.md](integration.md)) |
+| `last_run.json` | uploader, প্রতি run-এ (tmp + mv) | শেষ run-এর পুরো ফল ([integration.md](04-integration.md)) |
 | `last_status` | uploader | `ok` বা `fail`। `NOTIFY_ON=change` এটার সাথে মিলিয়ে দেখে |
 | `last_success` | uploader, শুধু ok হলে | epoch সেকেন্ড, healthcheck এটা দেখে |
 | `daemon_started` | uploader চালু হওয়ার সময় | epoch সেকেন্ড, প্রথম সফল run-এর আগে healthcheck এটা দেখে |

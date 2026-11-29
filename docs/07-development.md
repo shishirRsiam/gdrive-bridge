@@ -28,7 +28,7 @@
 - code comment ইংরেজিতে, ব্যবহারকারীর ডকুমেন্ট বাংলায়।
 - log বা `last_run.json`-এ কখনো token, webhook URL বা config-এর ভেতরের লেখা যাবে না।
 - `jobs.conf`-এর format আর `last_run.json`-এর field `v1.x`-এর মধ্যে বদলানো যাবে না, শুধু যোগ করা যাবে
-  ([integration.md](integration.md#field-নিয়ে-নিশ্চয়তা))।
+  ([integration.md](04-integration.md#field-নিয়ে-নিশ্চয়তা))।
 
 ## কাজের চক্র
 
@@ -89,7 +89,7 @@ check "file arrived" exists "$R/uploads/x.txt"
 2. [deploy/docker-compose.yml](../deploy/docker-compose.yml)-এ সেই service-এর `environment:`-এ:
    `MY_SETTING: ${MY_SETTING:-default}`। এটা না দিলে `.env`-এর মান container-এ পৌঁছায় না।
 3. [deploy/.env.example](../deploy/.env.example)-এ comment সহ।
-4. [docs/configuration.md](configuration.md)-এর টেবিলে।
+4. [docs/configuration.md](01-configuration.md)-এর টেবিলে।
 5. test।
 
 পুরোনো server-এর `.env`-এ নতুন variable থাকবে না, তাই default এমন রাখুন যাতে আগের আচরণ বদলায় না।

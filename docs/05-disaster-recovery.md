@@ -146,7 +146,7 @@ cd /path/to/odoo-project && docker compose up -d pg-backup odoo-filestore-backup
 cd /opt/gdrive-bridge && docker compose up -d && sh scripts/status.sh
 ```
 
-পরের দিন দেখে নিন নতুন dump Drive-এ গেছে কি না ([operations.md](operations.md#২-নিয়মিত-check))।
+পরের দিন দেখে নিন নতুন dump Drive-এ গেছে কি না ([operations.md](03-operations.md#২-নিয়মিত-check))।
 
 ## ৮. পরিষ্কার করা
 

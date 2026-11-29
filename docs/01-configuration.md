@@ -35,7 +35,7 @@ docker compose exec uploader touch /state/run-now   # jobs.conf বদলাল�
 
 | Variable | Default | মানে |
 |----------|---------|------|
-| `RCLONE_CONFIG_DIR` | `/opt/rclone` | `rclone.conf` যে folder-এ। পুরো folder read-write mount হয় (কারণ [internals.md](internals.md#token-refresh)) |
+| `RCLONE_CONFIG_DIR` | `/opt/rclone` | `rclone.conf` যে folder-এ। পুরো folder read-write mount হয় (কারণ [internals.md](06-internals.md#token-refresh)) |
 | `OUTBOX_DIR` | `/srv/gdrive-outbox` | outbox root, container-এ `/outbox` |
 | `OUTBOX_PROJECTS` | `odoo,pg,misc` | `install.sh` এই নামগুলোর sub-folder বানায় (mode `2775`, owner `PUID:PGID`) |
 | `PG_BACKUP_DIR` | `/var/backups/postgres` | postgres-backup-local-এর output, container-এ `/pg-backups` (read-only) |
@@ -79,7 +79,7 @@ docker compose exec uploader touch /state/run-now   # jobs.conf বদলাল�
 | `NOTIFY_ON` | `failure` | `failure`: শুধু fail হলে। `change`: status আগের run থেকে বদলালে (প্রথম run-এও)। `always`: প্রতি run-এ |
 | `NOTIFY_AUTH_HEADER` | ফাঁকা | একটা অতিরিক্ত header, যেমন `"Authorization: Bearer abc123"` |
 
-format আর endpoint-এর নিয়ম: [integration.md](integration.md)।
+format আর endpoint-এর নিয়ম: [integration.md](04-integration.md)।
 
 ### Mount (profile `mount`)
 
