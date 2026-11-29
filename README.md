@@ -18,6 +18,12 @@ without Google access.
 
 ---
 
+> **বিস্তারিত ডকুমেন্ট: [docs/](docs/README.md)।** এখানে আছে অন্য project-এর compose-এ কী
+> করতে হবে ([other-projects](docs/other-projects.md)), সব setting ([configuration](docs/configuration.md)),
+> রোজকার কাজ ([operations](docs/operations.md)), server হারালে পুরো restore
+> ([disaster-recovery](docs/disaster-recovery.md)), ERP webhook ([integration](docs/integration.md)),
+> ভেতরের কাজ ([internals](docs/internals.md)) আর development ([development](docs/development.md))।
+
 ## সূচিপত্র
 
 1. [এটা কী করে](#১-এটা-কী-করে)
@@ -266,6 +272,9 @@ sh scripts/update.sh v1.1        # (make update V=v1.1)
 পুরোনো version-এ ফিরতে: `sh scripts/update.sh v1.0`।
 
 ## ৮. অন্য compose প্রজেক্ট কীভাবে ব্যবহার করবে
+
+ধাপে ধাপে পুরো নির্দেশনা আর সম্পূর্ণ compose উদাহরণ: **[docs/other-projects.md](docs/other-projects.md)**।
+নিচে সংক্ষেপ।
 
 উদাহরণ: [deploy/examples/any-app/compose.snippet.yml](deploy/examples/any-app/compose.snippet.yml)
 (server-এ `/opt/gdrive-bridge/examples/`-এও আছে)
