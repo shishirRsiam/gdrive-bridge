@@ -76,7 +76,7 @@ Content-Length: 684
   "finished_at": "2026-11-29T03:00:09+06:00",
   "duration_seconds": 8,
   "status": "fail",
-  "remote_check": {"target": "gdrive:", "status": "ok", "error": ""},
+  "remote_check": {"target": "gdrive:", "status": "ok", "seconds": 1, "error": ""},
   "paths_scanned": true,
   "jobs_total": 2,
   "jobs_failed": 1,
@@ -97,7 +97,7 @@ Content-Length: 684
 | `started_at`, `finished_at` | string | ISO 8601, timezone offset সহ (`+06:00`) |
 | `duration_seconds` | integer | |
 | `status` | string | `ok` বা `fail`। সব job `ok`/`skipped` আর `remote_check` `ok`/`skipped` হলে তবেই `ok` |
-| `remote_check` | object | `target` (যেমন `gdrive:`), `status` (`ok`, `fail`, `skipped`), `error` (string, ফাঁকা হতে পারে) |
+| `remote_check` | object | `target` (যেমন `gdrive:`), `status` (`ok`, `fail`, `skipped`), `seconds` (integer, কত সময় লাগল, v1.2 থেকে), `error` (string, ফাঁকা হতে পারে) |
 | `paths_scanned` | boolean | এই run-এ `path` লাইনগুলো scan হয়েছে কি না (প্রতি `PATHS_INTERVAL` মিনিটে একবার)। `false` হলে `jobs`-এ path job থাকে না। v1.1 থেকে |
 | `jobs_total`, `jobs_failed` | integer | |
 | `jobs` | array | `jobs.conf`-এর ক্রমে প্রতিটা job |
@@ -150,10 +150,44 @@ listener চালান:
 cd /opt/gdrive-bridge
 NET=$(docker compose ps -q uploader | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')
 # একটা terminal-এ (একটা request নিয়ে বন্ধ হয়)
-docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.1 \
+docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.2 \
   -c 'printf "HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n" | nc -l -p 8080'
 ```
 
 অন্য terminal-এ `.env`-এ `NOTIFY_WEBHOOK_URL=http://hooktest:8080/test` আর `NOTIFY_ON=always`
 দিয়ে `docker compose up -d`, তারপর `docker compose exec uploader touch /state/run-now`। প্রথম
 terminal-এ পুরো request দেখা যাবে। শেষে `.env` আগের মতো করে `docker compose up -d`।
+
+## Discord
+
+ERP-র webhook ছাড়াও (বা তার বদলে) একটা Discord channel-এ মানুষের পড়ার মতো ছোট মেসেজ পাঠানো যায়।
+দুটো একসাথে চালু রাখা যায়।
+
+```sh
+# .env
+DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
+DISCORD_NOTIFY_ON=change          # change | failure | always
+```
+
+মেসেজ দেখতে এমন:
+
+```
+✅ server1: backup ok (startup, 7s): 2 jobs, 3 files, 51.1 KB
+❌ server1: backup FAILED (schedule, 9s): 1 of 2 jobs failed
+• path /var/backups/mydb: couldn't list files: googleapi: Error 403: Rate Limit Exceeded
+details: cd /opt/gdrive-bridge && sh scripts/status.sh
+✅ server1: backup ok again (schedule, 6s): 2 jobs, 1 files, 12.0 KB
+```
+
+| `DISCORD_NOTIFY_ON` | কখন |
+|---------------------|-----|
+| `change` (default) | container চালু হলে একবার, ok থেকে fail হলে, আবার ok হলে। fail চলতে থাকলে বারবার পাঠায় না |
+| `failure` | প্রতিটা fail run (প্রতি `UPLOAD_INTERVAL`-এ একবার, যতক্ষণ fail) |
+| `always` | প্রতিটা run। default ৫ মিনিটে দিনে ~২৮৮টা মেসেজ |
+
+- request: `POST`, `Content-Type: application/json`, body `{"username": "gdrive-bridge", "content": "..."}`।
+  Discord উত্তর দেয় `204`।
+- URL-টাই চাবি: যার কাছে আছে, সে channel-এ লিখতে পারে। git-এ দেবেন না। ফাঁস হলে Discord-এ webhook
+  মুছে নতুন বানান।
+- পরীক্ষা: `docker compose exec uploader /bin/sh /app/entrypoint.sh notify-test`। `discord: sent` দেখালে
+  channel-এ একটা 🔔 test মেসেজ আসবে। `.env` বদলানোর পরে আগে `docker compose up -d`।

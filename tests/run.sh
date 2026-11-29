@@ -49,6 +49,8 @@ json_has() { grep -q -- "$1" "$T/state/last_run.json"; }
 log_has() { grep -q -- "$1" "$T/logs/uploader.log"; }
 log_lacks() { ! grep -q -- "$1" "$T/logs/uploader.log"; }
 old() { touch -d "$1" "$2"; }
+hook_has() { cat "$T"/hook/request.*.txt 2>/dev/null | grep -q -- "$1"; }
+wait_hook() { _i=0; while [ "$_i" -lt 60 ]; do hook_has "$1" && return 0; sleep 1; _i=$((_i + 1)); done; return 1; }
 health_ok() { compose exec -T uploader /bin/sh /app/healthcheck.sh >/dev/null; }
 health_fails() { ! compose exec -T uploader /bin/sh /app/healthcheck.sh >/dev/null; }
 
@@ -74,7 +76,7 @@ else
 fi
 
 # ------------------------------------------------------------------ setup ---
-mkdir -p "$T/config" "$T/outbox/app/nested" "$T/outbox/pg" "$T/data/daily" \
+mkdir -p "$T/config" "$T/outbox/app/nested" "$T/outbox/pg" "$T/data/daily" "$T/data/empty" \
     "$R/uploads/app" "$R/uploads/olddir" "$R/reports/daily" \
     "$T/state" "$T/logs" "$T/hook"
 
@@ -179,10 +181,15 @@ echo "== run 2: only good jobs -> ok"
 cat >"$T/jobs.conf" <<'EOF'
 move /outbox gdrive:servers/${HOST_LABEL}/uploads 90
 copy /data/daily gdrive:servers/${HOST_LABEL}/reports/daily 60
+copy /data/empty gdrive:servers/${HOST_LABEL}/fresh 30
 EOF
 rc=0
 compose run --rm -T uploader --once >"$T/run2.out" 2>&1 || rc=$?
 check "clean run exits 0" [ "$rc" -eq 0 ]
+check "missing remote folder created even with nothing to upload" [ -d "$R/fresh" ]
+check "no 'directory not found' when the remote folder was new" sh -c "! grep -q 'directory not found' '$T/run2.out'"
+check "remote check time logged" grep -q 'remote check: ok (' "$T/run2.out"
+check "remote check seconds in last_run.json" json_has '"remote_check": {"target": "gdrive:", "status": "ok", "seconds": '
 check "last_run.json status ok" json_has '^  "status": "ok"'
 check "last_success written" exists "$T/state/last_success"
 
@@ -309,6 +316,8 @@ echo "== daemon: startup run, run-now flag, healthcheck, webhook"
 cat >>"$T/test.env" <<'EOF'
 NOTIFY_WEBHOOK_URL=http://hook:8080/backup-status
 NOTIFY_ON=always
+DISCORD_WEBHOOK_URL=http://hook:8080/discord
+DISCORD_NOTIFY_ON=change
 EOF
 compose up -d hook uploader >"$T/up.out" 2>&1
 check "daemon did a startup run" wait_trigger startup
@@ -319,8 +328,20 @@ check "run-now flag triggers a run" wait_trigger run-now
 check "run-now flag consumed" missing "$T/state/run-now"
 check "run-now run moved the new file" exists "$R/uploads/app/late.txt"
 check "healthcheck reports healthy" health_ok
-check "webhook received a JSON POST" grep -q '"service": "gdrive-bridge"' "$T/hook/request.txt"
-check "webhook used POST" grep -q '^POST /backup-status' "$T/hook/request.txt"
+check "webhook received a JSON POST" hook_has '"service": "gdrive-bridge"'
+check "webhook used POST" hook_has '^POST /backup-status'
+check "discord message sent at startup" hook_has '^POST /discord'
+check "discord message is readable text" hook_has '"content": "✅ \*\*testhost\*\*: backup ok (startup, '
+check "discord request has a User-Agent" hook_has '^User-Agent: DiscordBot'
+check "discord: no message for an ok run after an ok run (change)" [ "$(cat "$T"/hook/request.*.txt | grep -c '^POST /discord')" -eq 1 ]
+compose exec -T uploader /bin/sh /app/entrypoint.sh notify-test >"$T/notify.out" 2>&1 || true
+check "notify-test sends to discord" grep -q '^discord: sent' "$T/notify.out"
+check "notify-test message received" hook_has 'test message. Notifications work.'
+echo 'move /outbox/pg nosuchremote:somewhere' >>"$T/jobs.conf"
+compose exec -T uploader touch /state/run-now
+check "discord message when a run fails" wait_hook 'backup FAILED (run-now, '
+check "discord failure lists the failing job" hook_has 'move /outbox/pg nosuchremote:somewhere: '
+cat "$T/jobs.conf.saved" >"$T/jobs.conf"
 compose exec -T uploader /bin/sh -c 'echo 1 > /state/last_success'
 check "healthcheck fails when last success is old" health_fails
 

@@ -56,6 +56,10 @@ docker compose exec uploader touch /state/run-now
 **মানে:** Google কিছুক্ষণের জন্য থামতে বলছে। **সমাধান:** কিছু করতে হবে না, পরের run-এ নিজেই ঠিক হয়ে যায়।
 প্রতিদিন হলে নিজের Client ID বানান ([02](02-google-client-id.md))।
 
+log-এ `remote check: ok but slow (40s)` দেখালেও একই কারণ: Google থামতে বলছে, rclone চুপচাপ অপেক্ষা করছে।
+rclone-এর সাধারণ Client ID সারা পৃথিবীর অনেকে একসাথে ব্যবহার করে, তাই এটা প্রায়ই হয়। নিজের Client ID
+বানালে ঠিক হয় ([02](02-google-client-id.md))।
+
 ---
 
 ## "Drive ভরে গেছে" (`storageQuotaExceeded`)

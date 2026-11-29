@@ -13,6 +13,7 @@
 #   uploader.sh            run forever (the container's default)
 #   uploader.sh --once     do a single run and exit
 #                          (exit 0 = ok, 1 = a job failed, 75 = another run holds the lock)
+#   uploader.sh --notify-test   send a test message to Discord / the webhook
 #
 # Runs on the busybox userland of the rclone image: POSIX sh only.
 
@@ -38,6 +39,12 @@ NOTIFY_WEBHOOK_URL=${NOTIFY_WEBHOOK_URL:-}
 NOTIFY_ON=${NOTIFY_ON:-failure}
 NOTIFY_AUTH_HEADER=${NOTIFY_AUTH_HEADER:-}
 NOTIFY_TIMEOUT=${NOTIFY_TIMEOUT:-15}
+# Discord: a short readable message, separate from the JSON webhook above.
+DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+DISCORD_NOTIFY_ON=${DISCORD_NOTIFY_ON:-change}
+# A remote check slower than this many seconds is logged with a hint.
+SLOW_CHECK_SECS=${SLOW_CHECK_SECS:-10}
+case "$SLOW_CHECK_SECS" in '' | *[!0-9]*) SLOW_CHECK_SECS=10 ;; esac
 # Name of this server. jobs.conf may use ${HOST_LABEL} in paths, e.g.
 # gdrive:servers/${HOST_LABEL}/uploads, so servers never overwrite each other.
 HOST_LABEL=${HOST_LABEL:-}
@@ -69,9 +76,9 @@ COMMON_FLAGS="--log-level $RCLONE_LOG_LEVEL --use-json-log --stats-one-line --st
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 
 log() {
-    _line="$(ts) [uploader] $*"
-    printf '%s\n' "$_line"
-    printf '%s\n' "$_line" >>"$LOG_FILE" 2>/dev/null || true
+    _logline="$(ts) [uploader] $*"
+    printf '%s\n' "$_logline"
+    printf '%s\n' "$_logline" >>"$LOG_FILE" 2>/dev/null || true
 }
 
 iso_now() {
@@ -238,6 +245,12 @@ run_job() {
         J_STATUS=skipped J_ERR="source directory $_src does not exist yet"; return
     fi
 
+    # Create the destination first. A new Google account or a new rclone.conf
+    # starts with an empty Drive, and rclone creates folders only when it
+    # uploads a file; until then retention would find no folder. mkdir does
+    # nothing when the folder exists.
+    rc_job mkdir "$_dst" || true
+
     # Filters for uploads: skip partial files and files that are still young.
     set -- --min-age "$MIN_AGE"
     _ifs=$IFS
@@ -267,7 +280,11 @@ run_job() {
     if [ -n "$_ret" ] && [ "$J_STATUS" = ok ]; then
         if [ "$_rtype" = drive ]; then
             # Delete for real: trashed files still count against the Drive quota.
-            rc_job --allow-missing delete "$_dst" --min-age "${_ret}d" --drive-use-trash=false || true
+            # --drive-use-created-date: the age counts from the upload to Drive.
+            # rclone keeps a file's own modification time, so without it an old
+            # file put in the outbox would be deleted right after its upload.
+            rc_job --allow-missing delete "$_dst" --min-age "${_ret}d" \
+                --drive-use-trash=false --drive-use-created-date || true
         else
             rc_job --allow-missing delete "$_dst" --min-age "${_ret}d" || true
         fi
@@ -336,6 +353,13 @@ run_path_job() {
 }
 
 # Appends one job object to $TMP/jobs.json (comma handling included).
+# job_done <job line>: adds the job to the run totals and the failure list.
+job_done() {
+    _tfiles=$((_tfiles + J_FILES)) _tbytes=$((_tbytes + J_BYTES))
+    [ "$J_STATUS" = fail ] || return 0
+    printf '• %s: %s\n' "$1" "$(printf '%s' "$J_ERR" | cut -c1-200)" >>"$TMP/failures"
+}
+
 add_job_json() {
     [ "$_n" -gt 1 ] && printf ',\n' >>"$TMP/jobs.json"
     printf '    {"mode": "%s", "src": "%s", "dst": "%s", "retention_days": %s, "status": "%s", "files": %s, "bytes": %s, "deleted_remote": %s, "error": "%s"}' \
@@ -345,6 +369,13 @@ add_job_json() {
 
 # -------------------------------------------------------------- one run ---
 
+# Webhook URLs are never logged: they carry a token.
+webhook_post() {
+    set -- -q -T "$NOTIFY_TIMEOUT" -O /dev/null --header 'Content-Type: application/json'
+    [ -n "$NOTIFY_AUTH_HEADER" ] && set -- "$@" --header "$NOTIFY_AUTH_HEADER"
+    wget "$@" --post-file "$STATE_DIR/last_run.json" "$NOTIFY_WEBHOOK_URL"
+}
+
 notify() {
     _status=$1 _prev=$2
     [ -n "$NOTIFY_WEBHOOK_URL" ] || return 0
@@ -353,14 +384,91 @@ notify() {
         change) [ "$_status" != "$_prev" ] || return 0 ;;
         *) [ "$_status" != ok ] || return 0 ;;
     esac
-    set -- -q -T "$NOTIFY_TIMEOUT" -O /dev/null --header 'Content-Type: application/json'
-    [ -n "$NOTIFY_AUTH_HEADER" ] && set -- "$@" --header "$NOTIFY_AUTH_HEADER"
-    # The URL is not logged on purpose: it may carry a token.
-    if wget "$@" --post-file "$STATE_DIR/last_run.json" "$NOTIFY_WEBHOOK_URL"; then
+    if webhook_post; then
         log "webhook: sent (status=$_status)"
     else
         log "webhook: POST failed (status=$_status)"
     fi
+}
+
+# human_bytes <n>: 1536 -> "1.5 KB"
+human_bytes() {
+    awk -v b="${1:-0}" 'BEGIN {
+        split("B KB MB GB TB", u, " "); i = 1
+        while (b >= 1024 && i < 5) { b /= 1024; i++ }
+        if (i == 1) printf "%d %s", b, u[i]; else printf "%.1f %s", b, u[i]
+    }'
+}
+
+# discord_send <text file>: posts the file's lines as one Discord message.
+discord_send() {
+    _content=$(head -n 15 "$1" | while IFS= read -r _l || [ -n "$_l" ]; do
+        printf '%s\\n' "$(json_esc "$_l")"
+    done)
+    printf '{"username": "gdrive-bridge", "content": "%s"}' "$_content" >"$1.json"
+    wget -q -T "$NOTIFY_TIMEOUT" -O /dev/null \
+        -U "DiscordBot (https://github.com/shishirRsiam/gdrive-bridge, ${GDRIVE_BRIDGE_VERSION:-dev})" \
+        --header 'Content-Type: application/json' --post-file "$1.json" "$DISCORD_WEBHOOK_URL"
+}
+
+# discord_notify <status> <previous status> <trigger>
+# Uses run_once's totals (_n _nfail _tfiles _tbytes _dur) and $TMP/failures.
+#   change   (default) startup, every failure that follows an ok run, and recovery
+#   failure  every failed run
+#   always   every run
+discord_notify() {
+    _st=$1 _pv=$2 _tr=$3
+    [ -n "$DISCORD_WEBHOOK_URL" ] || return 0
+    case "$DISCORD_NOTIFY_ON" in
+        always) ;;
+        failure) [ "$_st" != ok ] || return 0 ;;
+        *) [ "$_st" != "$_pv" ] || [ "$_tr" = startup ] || return 0 ;;
+    esac
+    _who=${HOST_LABEL:-$(hostname)}
+    if [ "$_st" = ok ]; then
+        _head="✅ **$_who**: backup ok"
+        [ -n "$_pv" ] && [ "$_pv" != ok ] && _head="✅ **$_who**: backup ok again"
+        printf '%s (%s, %ss): %s jobs, %s files, %s\n' "$_head" "$_tr" "$_dur" \
+            "$_n" "$_tfiles" "$(human_bytes "$_tbytes")" >"$TMP/discord.txt"
+    else
+        printf '❌ **%s**: backup FAILED (%s, %ss): %s of %s jobs failed\n' \
+            "$_who" "$_tr" "$_dur" "$_nfail" "$_n" >"$TMP/discord.txt"
+        head -n 10 "$TMP/failures" >>"$TMP/discord.txt" 2>/dev/null || true
+        echo "details: cd /opt/gdrive-bridge && sh scripts/status.sh" >>"$TMP/discord.txt"
+    fi
+    if discord_send "$TMP/discord.txt"; then
+        log "discord: sent (status=$_st)"
+    else
+        log "discord: POST failed (status=$_st)"
+    fi
+}
+
+# --notify-test: one test message to every configured target.
+notify_test() {
+    _rc=0 _any=0
+    TMP=$(mktemp -d)
+    if [ -n "$DISCORD_WEBHOOK_URL" ]; then
+        _any=1
+        printf '🔔 **%s**: gdrive-bridge %s test message. Notifications work.\n' \
+            "${HOST_LABEL:-$(hostname)}" "${GDRIVE_BRIDGE_VERSION:-dev}" >"$TMP/discord.txt"
+        if discord_send "$TMP/discord.txt"; then echo "discord: sent"; else
+            echo "discord: FAILED (check DISCORD_WEBHOOK_URL in .env)"; _rc=1
+        fi
+    fi
+    if [ -n "$NOTIFY_WEBHOOK_URL" ]; then
+        _any=1
+        if [ ! -f "$STATE_DIR/last_run.json" ]; then
+            echo "webhook: skipped (no last_run.json yet, wait for the first run)"
+        elif webhook_post; then echo "webhook: sent last_run.json"; else
+            echo "webhook: FAILED (check NOTIFY_WEBHOOK_URL in .env)"; _rc=1
+        fi
+    fi
+    cleanup_tmp
+    if [ "$_any" -eq 0 ]; then
+        echo "no notification target: set DISCORD_WEBHOOK_URL or NOTIFY_WEBHOOK_URL in .env"
+        return 1
+    fi
+    return "$_rc"
 }
 
 run_once() {
@@ -379,18 +487,31 @@ run_once() {
     REMOTES=$(rclone listremotes --long 2>/dev/null || true)
 
     # One cheap remote check per run (the healthcheck itself only reads files).
-    _hc_status=skipped _hc_err=""
+    _hc_status=skipped _hc_err="" _hc_secs=0
+    : >"$TMP/failures"
     if [ -n "$HEALTH_REMOTE" ]; then
+        _hc_t0=$(date +%s)
         if rclone lsd "$HEALTH_REMOTE" --log-level ERROR >/dev/null 2>"$TMP/hc"; then
             _hc_status=ok
         else
             _hc_status=fail
             _hc_err=$(tail -n 1 "$TMP/hc" | cut -c1-300)
-            log "remote check FAILED for $HEALTH_REMOTE: $_hc_err"
+        fi
+        _hc_secs=$(($(date +%s) - _hc_t0))
+        if [ "$_hc_status" = fail ]; then
+            log "remote check FAILED for $HEALTH_REMOTE (${_hc_secs}s): $_hc_err"
+            printf '• remote check %s: %s\n' "$HEALTH_REMOTE" "$_hc_err" >>"$TMP/failures"
+        elif [ "$_hc_secs" -ge "$SLOW_CHECK_SECS" ]; then
+            # rclone waits quietly when Google rate limits it. That is common with
+            # rclone's shared client ID; an own client ID fixes it.
+            log "remote check: ok but slow (${_hc_secs}s), Google is probably rate limiting." \
+                "Use your own client ID: docs/guide/02-google-client-id.md"
+        else
+            log "remote check: ok (${_hc_secs}s)"
         fi
     fi
 
-    _overall=ok _n=0 _nfail=0 _npaths=0
+    _overall=ok _n=0 _nfail=0 _npaths=0 _tfiles=0 _tbytes=0
     : >"$TMP/jobs.json"
     # Path scans run on every non-scheduled run, otherwise every PATHS_INTERVAL minutes.
     _paths_due=1
@@ -415,6 +536,7 @@ run_once() {
                 run_path_job "$_hp"
                 [ "$J_STATUS" = fail ] && { _overall=fail; _nfail=$((_nfail + 1)); }
                 log "job $_n: $J_STATUS (files=$J_FILES bytes=$J_BYTES)${J_ERR:+ - $J_ERR}"
+                job_done "$_line"
                 add_job_json path "$_hp" "$P_DST" null
                 continue
                 ;;
@@ -444,6 +566,7 @@ run_once() {
             fi
             [ "$J_STATUS" = fail ] && { _overall=fail; _nfail=$((_nfail + 1)); }
             log "job $_n: $J_STATUS (files=$J_FILES bytes=$J_BYTES deleted=$J_DELETED)${J_ERR:+ - $J_ERR}"
+            job_done "$_line"
             _retjson=null
             is_uint "${4:-}" && _retjson=$4
             add_job_json "${1:-}" "${2:-}" "${3:-}" "$_retjson"
@@ -465,8 +588,8 @@ run_once() {
         printf '{\n  "service": "gdrive-bridge",\n  "host": "%s",\n' "$(json_esc "${HOST_LABEL:-$(hostname)}")"
         printf '  "trigger": "%s",\n  "started_at": "%s",\n  "finished_at": "%s",\n' "$_trigger" "$_started" "$_finished"
         printf '  "duration_seconds": %s,\n  "status": "%s",\n' "$_dur" "$_overall"
-        printf '  "remote_check": {"target": "%s", "status": "%s", "error": "%s"},\n' \
-            "$(json_esc "$HEALTH_REMOTE")" "$_hc_status" "$(json_esc "$_hc_err")"
+        printf '  "remote_check": {"target": "%s", "status": "%s", "seconds": %s, "error": "%s"},\n' \
+            "$(json_esc "$HEALTH_REMOTE")" "$_hc_status" "$_hc_secs" "$(json_esc "$_hc_err")"
         printf '  "paths_scanned": %s,\n' "$([ "$_npaths" -gt 0 ] && [ "$_paths_due" -eq 1 ] && echo true || echo false)"
         printf '  "jobs_total": %s,\n  "jobs_failed": %s,\n  "jobs": [\n' "$_n" "$_nfail"
         cat "$TMP/jobs.json"
@@ -479,6 +602,7 @@ run_once() {
 
     log "run finished: $_overall ($_n jobs, $_nfail failed, ${_dur}s)"
     notify "$_overall" "$_prev"
+    discord_notify "$_overall" "$_prev" "$_trigger"
     cleanup_tmp
     release_lock
     [ "$_overall" = ok ]
@@ -493,9 +617,13 @@ case "${1:-}" in
         run_once once
         exit $?
         ;;
+    --notify-test)
+        notify_test
+        exit $?
+        ;;
     "" | --daemon) ;;
     *)
-        echo "usage: $0 [--once]" >&2
+        echo "usage: $0 [--once | --notify-test]" >&2
         exit 2
         ;;
 esac

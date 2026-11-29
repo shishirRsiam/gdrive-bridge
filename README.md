@@ -29,7 +29,8 @@ server-এ                               Google Drive-এ
 - server-এর ফাইল কখনো বদলায় না, মোছে না। বদলানো ফাইল আবার upload হয়।
 - database: আপনার database backup container dump বানাবে, সেই folder তালিকায় দিন।
 - অনেক server একই Google Drive-এ, কিন্তু প্রতিটা নিজের folder-এ (`servers/<নাম>/`)। কেউ কারো ফাইল ছোঁয় না।
-- সব ঠিক চলছে কি না: `sh scripts/status.sh`। চাইলে ERP-তে খবর যায় (webhook)।
+- সব ঠিক চলছে কি না: `sh scripts/status.sh`। সমস্যা হলে Discord-এ মেসেজ আসে, চাইলে ERP-তেও (webhook)।
+- Drive-এর folder নিজে থেকে তৈরি হয়। Google account বা চাবি বদলালেও হাতে কিছু বানাতে হয় না।
 
 ```
   server-এর folder (path)  ─┐
@@ -48,7 +49,7 @@ server-এ                               Google Drive-এ
 
 ```sh
 sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/gdrive-bridge
-docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.1 export
+docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.2 export
 sh /opt/gdrive-bridge/install.sh --host-label <server-এর-নাম>
 cd /opt/gdrive-bridge && nano jobs.conf          # path /etc/nginx ...
 docker compose up -d && sh scripts/status.sh
@@ -65,6 +66,7 @@ docker compose up -d && sh scripts/status.sh
 | এখনই একবার চালানো | `docker compose exec uploader touch /state/run-now` |
 | log | `docker compose logs -f uploader` |
 | Drive-এ কী আছে | `sh scripts/drive-ls.sh servers/<নাম> 2` |
+| Discord-এ test মেসেজ | `docker compose exec uploader /bin/sh /app/entrypoint.sh notify-test` |
 | নতুন version | `sh scripts/update.sh v1.2` |
 
 ## নিরাপত্তা

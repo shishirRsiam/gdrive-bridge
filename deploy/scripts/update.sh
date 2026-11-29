@@ -1,9 +1,9 @@
 #!/bin/sh
 # Upgrade this server to another image version.
 #
-#   sh scripts/update.sh v1.1 [--no-pull]
+#   sh scripts/update.sh v1.2 [--no-pull]
 #
-# 1. pulls <image>:v1.1 (nothing changes if that fails)
+# 1. pulls <image>:v1.2 (nothing changes if that fails)
 # 2. sets GDRIVE_BRIDGE_IMAGE in .env to it
 # 3. refreshes the deploy files from the new image (.env and jobs.conf are kept)
 # 4. recreates the running services
@@ -17,7 +17,7 @@ main() {
     version=${1:-}
     pull=1
     [ "${2:-}" = "--no-pull" ] && pull=0
-    [ -n "$version" ] || die "usage: $0 <version-tag> [--no-pull], e.g. v1.1"
+    [ -n "$version" ] || die "usage: $0 <version-tag> [--no-pull], e.g. v1.2"
     current=$(env_get GDRIVE_BRIDGE_IMAGE "")
     [ -n "$current" ] || die "GDRIVE_BRIDGE_IMAGE is not set in .env"
     repo=${current%:*}

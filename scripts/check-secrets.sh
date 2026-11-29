@@ -3,6 +3,7 @@
 #   - a tracked file named rclone.conf or .env
 #   - an OAuth token value: an access_token or refresh_token JSON key with a real value
 #   - Google token prefixes (ya29. access tokens, 1// refresh tokens)
+#   - a real Discord webhook URL (numeric id + token; docs use <id>/<token>)
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -26,7 +27,8 @@ done
 
 # The pattern is split so this script never matches itself.
 key='_token"[[:space:]]*:[[:space:]]*"[^".]{8,}'
-pattern="\"(access|refresh)$key|ya29\\.[A-Za-z0-9_-]{20,}|1//0[A-Za-z0-9_-]{20,}"
+hook='/api/webhooks/[0-9]{8,}/[A-Za-z0-9_-]{20,}'
+pattern="\"(access|refresh)$key|ya29\\.[A-Za-z0-9_-]{20,}|1//0[A-Za-z0-9_-]{20,}|discord(app)?\\.com$hook"
 for f in $files; do
     [ -f "$f" ] || continue
     if grep -IEq "$pattern" "$f"; then

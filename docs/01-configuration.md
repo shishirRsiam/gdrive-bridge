@@ -36,7 +36,7 @@ docker compose exec uploader touch /state/run-now     # jobs.conf বদলা�
 | Variable | Default | মানে |
 |----------|---------|------|
 | `HOST_LABEL` | (নেই, দিতেই হবে) | server-এর অনন্য নাম, যেমন `server1`। `install.sh` প্রথমবার জিজ্ঞেস করে (বা `--host-label`)। Drive-এ `gdrive:servers/<HOST_LABEL>/` হয়, `last_run.json`-এর `host` হয়। শুধু অক্ষর, সংখ্যা, `.` `_` `-`। `CHANGE_ME` বা খালি থাকলে compose চালু হয় না। **চালু হওয়ার পরে বদলাবেন না।** বদলালে নতুন folder-এ upload শুরু হবে |
-| `GDRIVE_BRIDGE_IMAGE` | (নেই, দিতেই হবে) | image আর তার version, যেমন `ghcr.io/shishirrsiam/gdrive-bridge:v1.1`। `:latest` দেবেন না |
+| `GDRIVE_BRIDGE_IMAGE` | (নেই, দিতেই হবে) | image আর তার version, যেমন `ghcr.io/shishirrsiam/gdrive-bridge:v1.2`। `:latest` দেবেন না |
 
 ### Host path
 
@@ -86,6 +86,15 @@ docker compose exec uploader touch /state/run-now     # jobs.conf বদলা�
 | `NOTIFY_ON` | `failure` | `failure` / `change` / `always` ([04-integration](04-integration.md)) |
 | `NOTIFY_AUTH_HEADER` | ফাঁকা | একটা অতিরিক্ত header, যেমন `"Authorization: Bearer abc123"` |
 
+### Discord
+
+| Variable | Default | মানে |
+|----------|---------|------|
+| `DISCORD_WEBHOOK_URL` | ফাঁকা (বন্ধ) | Discord channel-এর webhook URL। ছোট একটা লেখা মেসেজ যায় ([04-integration](04-integration.md#discord))। URL log-এ লেখা হয় না |
+| `DISCORD_NOTIFY_ON` | `change` | `change`: চালু হলে, ok থেকে fail হলে, আর আবার ok হলে। `failure`: প্রতিটা fail। `always`: প্রতিটা run |
+
+পরীক্ষা: `docker compose exec uploader /bin/sh /app/entrypoint.sh notify-test` (বা `make notify-test`)।
+
 ### Mount (profile `mount`)
 
 | Variable | Default | মানে |
@@ -101,7 +110,8 @@ uploader এগুলো বোঝে, কিন্তু `docker-compose.yml` �
 |----------|---------|------|
 | `RUN_NOW_POLL` | `10` | কত সেকেন্ড পর পর `/state/run-now` খোঁজে |
 | `LOCK_STALE_AFTER` | `21600` | এর চেয়ে পুরোনো lock বাতিল ধরা হয় (সেকেন্ড) |
-| `NOTIFY_TIMEOUT` | `15` | webhook timeout (সেকেন্ড) |
+| `NOTIFY_TIMEOUT` | `15` | webhook আর Discord timeout (সেকেন্ড) |
+| `SLOW_CHECK_SECS` | `10` | remote check এর চেয়ে বেশি সেকেন্ড নিলে log-এ rate limit-এর hint |
 | `PATHS_REMOTE` | `gdrive:` | `path` job কোন remote-এ যায় |
 | `HOST_ROOT` | `/host` | container-এ host-এর `/` কোথায় mount করা |
 

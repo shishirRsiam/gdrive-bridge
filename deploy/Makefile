@@ -3,7 +3,7 @@
 SHELL := /bin/sh
 DC := docker compose
 
-.PHONY: help install up down logs status run-now login config mount-up mount-down \
+.PHONY: help install up down logs status run-now notify-test login config mount-up mount-down \
         ls cleanup-test-file update version
 
 help:
@@ -12,11 +12,12 @@ help:
 	@echo "logs           follow uploader logs"
 	@echo "status         last run, containers, last log lines"
 	@echo "run-now        trigger an upload run within 10 s"
+	@echo "notify-test    send a test message to Discord / the webhook"
 	@echo "login          re-login the gdrive remote (SSH tunnel, see README)"
 	@echo "config         full interactive rclone config"
 	@echo "mount-up/down  optional FUSE mount at MOUNT_DIR"
 	@echo "ls [P=path]    list the remote"
-	@echo "update V=v1.1  switch to another image version"
+	@echo "update V=v1.2  switch to another image version"
 
 install:
 	sh install.sh
@@ -36,6 +37,9 @@ status:
 run-now:
 	$(DC) exec -T uploader touch /state/run-now
 	@echo "run requested; watch with: make logs"
+
+notify-test:
+	$(DC) exec -T uploader /bin/sh /app/entrypoint.sh notify-test
 
 login:
 	$(DC) --profile setup run --rm config config reconnect gdrive:

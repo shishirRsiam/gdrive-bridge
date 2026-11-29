@@ -33,6 +33,7 @@ acquire_lock ───────────── না পেলে: log "a
 TMP=$(mktemp -d)
 REMOTES=$(rclone listremotes --long)     "name: type" তালিকা, কোনো secret না
 remote check: rclone lsd $HEALTH_REMOTE  একবার, fail হলে run-এর status fail
+              কত সেকেন্ড লাগল log হয়; SLOW_CHECK_SECS (10)-এর বেশি হলে rate limit-এর hint
 _paths_due: trigger schedule হলে আর paths_last_run PATHS_INTERVAL মিনিটের কম পুরোনো হলে 0
 jobs.conf → comment আর ফাঁকা লাইন বাদ → $TMP/jobs.list
 প্রতিটা লাইন:
@@ -44,7 +45,7 @@ path লাইন থাকলে আর due হলে: paths_last_run ← epoch
 last_run.json.tmp লেখা → mv → last_run.json     (atomic)
 last_status ← ok|fail
 ok হলে last_success ← epoch
-notify (webhook)
+notify (webhook), discord_notify (Discord)
 TMP মোছা, lock ছাড়া
 ```
 
@@ -84,6 +85,10 @@ container আগে থেকেই root, আর Drive-এর token-ও রা�
 
 তারপর source folder না থাকলে status `skipped`, কিছু চলে না।
 
+তারপর `rclone mkdir DST`। rclone শুধু ফাইল upload করার সময় folder বানায়। নতুন Google account বা নতুন
+`rclone.conf`-এ Drive খালি থাকে, তাই প্রথম ফাইলের আগে retention folder খুঁজে পেত না
+("directory not found", প্রতিবার ৩ বার চেষ্টা)। folder আগে থেকে থাকলে `mkdir` কিছু করে না। v1.2 থেকে।
+
 ### Filter (দুই mode-এই)
 
 ```
@@ -116,12 +121,15 @@ rclone copy SRC DST <filters>
 ### Retention (শুধু upload অংশ `ok` হলে)
 
 ```
-rclone delete DST --min-age <N>d  [--drive-use-trash=false   শুধু remote type "drive" হলে]
+rclone delete DST --min-age <N>d  [--drive-use-trash=false --drive-use-created-date   শুধু type "drive" হলে]
 rclone rmdirs DST --leave-root     (delete ok হলে)
 ```
 
-- এই দুটোয় exit code `3` (directory not found) ভুল ধরা হয় না, কারণ প্রথম upload-এর আগে remote folder
-  থাকে না।
+- `--drive-use-created-date`: বয়স গোনা হয় Drive-এ upload হওয়ার সময় থেকে। rclone ফাইলের নিজের
+  modification time রেখে দেয়, তাই এটা ছাড়া ১০০ দিন পুরোনো একটা ফাইল outbox-এ রাখলে upload-এর পরপরই
+  মুছে যেত। flag-টা শুধু `delete`-এ যায়, upload-এ না। v1.2 থেকে। অন্য remote type-এ modification time।
+- এই দুটোয় exit code `3` (directory not found) ভুল ধরা হয় না। `mkdir`-এর পরে এটা হওয়ার কথা না,
+  তবু নিরাপত্তার জন্য রাখা।
 - remote type আসে `rclone listremotes --long` থেকে। `alias` বা `crypt` দিয়ে মোড়ানো Drive হলে
   type `drive` দেখায় না, তাই flag যায় না। তখন ফাইল trash-এ যায়।
 - upload fail করলে retention চলে না। কোনো সমস্যায় নতুন ফাইল যাচ্ছে না অথচ পুরোনোগুলো মুছে

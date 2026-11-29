@@ -25,7 +25,10 @@
 #         Empty sub-folders are removed, the top-level project folders stay.
 #   copy  upload, keep local files (their retention is managed elsewhere).
 #   retention_days  optional: afterwards delete remote files older than N days
-#                   (by modification time) and remove empty remote folders.
+#                   and remove empty remote folders. On Google Drive the age
+#                   counts from the upload, so an old file put in the outbox is
+#                   kept N days too. Other remotes use the modification time.
+#   The remote folder is created on the first run, nothing to do by hand.
 #
 # ${HOST_LABEL} is replaced by HOST_LABEL from .env. Keep it in every remote
 # path: when several servers upload to the same Drive, each one gets its own

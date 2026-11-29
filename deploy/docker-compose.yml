@@ -11,7 +11,7 @@
 # Extra folders for "copy" jobs go into docker-compose.override.yml next to this
 # file: compose reads it automatically, and updates never overwrite it.
 
-x-image: &image ${GDRIVE_BRIDGE_IMAGE:?set GDRIVE_BRIDGE_IMAGE in .env, e.g. ghcr.io/shishirrsiam/gdrive-bridge:v1.1}
+x-image: &image ${GDRIVE_BRIDGE_IMAGE:?set GDRIVE_BRIDGE_IMAGE in .env, e.g. ghcr.io/shishirrsiam/gdrive-bridge:v1.2}
 
 x-logging: &logging
   driver: json-file
@@ -56,6 +56,8 @@ services:
       NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
       NOTIFY_ON: ${NOTIFY_ON:-failure}
       NOTIFY_AUTH_HEADER: ${NOTIFY_AUTH_HEADER:-}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      DISCORD_NOTIFY_ON: ${DISCORD_NOTIFY_ON:-change}
       PATHS_INTERVAL: ${PATHS_INTERVAL:-60}
       HOST_RCLONE_CONFIG_DIR: ${RCLONE_CONFIG_DIR:-/opt/gdrive-bridge/rclone}
     volumes:
