@@ -47,7 +47,7 @@ KEEP_TEST_DIR=1 sh tests/run.sh       # শেষে temp folder-এর path দ
 push হয়ে যাওয়া image test করতে:
 
 ```sh
-TEST_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.0 sh tests/run.sh
+TEST_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.1 sh tests/run.sh
 ```
 
 ## Test কীভাবে কাজ করে
@@ -55,7 +55,7 @@ TEST_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.0 sh tests/run.sh
 [tests/run.sh](../tests/run.sh):
 
 1. image build করে (`gdrive-bridge:test`), অথবা `TEST_IMAGE` নেয়।
-2. temp folder-এ outbox, pg folder, state, logs, আর একটা **fake remote** বানায়।
+2. temp folder-এ outbox, একটা read-only data folder (`/data`, copy job-এর জন্য), state, logs, আর একটা **fake remote** বানায়।
    `rclone.conf`-এ `gdrive` হলো `type = alias`, যা container-এর `/remote` folder-কে দেখায়।
    তাই `gdrive:servers/...` মানে আসলে local folder-এ লেখা।
 3. আসল [deploy/docker-compose.yml](../deploy/docker-compose.yml) আর
@@ -65,8 +65,12 @@ TEST_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.0 sh tests/run.sh
 5. `touch -d '10 minutes ago'` / `'100 days ago'` দিয়ে ফাইলের বয়স বানিয়ে `MIN_AGE` আর retention পরীক্ষা করে।
 
 ভাগগুলো: run 1 (move / copy / retention / fail হওয়া job), run 2 (ok), ভুল `HOST_LABEL`,
-image command (`export`, `version`, rclone), দুটো run একসাথে (lock), বাতিল lock, daemon
+image command (`export`, `version`, rclone), `path` job (folder, ফাইল, space, নিষিদ্ধ path, `rclone.conf`
+আর config folder বাদ, বদলানো ফাইল আবার যাওয়া), দুটো run একসাথে (lock), বাতিল lock, daemon
 (startup, run-now, healthcheck, webhook)।
+
+`path` test আসল host-এর `/` পড়ে (compose-এর `/:/host:ro`), তাই test-এর ফাইলগুলো temp folder-এর ভেতরেই
+বানানো হয়, আর `path` দেওয়া হয় সেই temp folder-এর পুরো ঠিকানা দিয়ে।
 
 ### নতুন test যোগ করা
 
@@ -122,7 +126,8 @@ pull করা image আর GitHub-এর image আলাদা হয়ে য
 | জিনিস | কেন না |
 |-------|--------|
 | `sync` mode | local-এ ভুল করে মুছলে Drive থেকেও মুছে যায়, ব্যাকআপের উল্টো কাজ |
-| `--copy-links` | postgres-backup-local-এর `*-latest` symlink-এর কারণে একই dump দুবার যেত |
-| `weekly/` আর `monthly/` default-এ upload | hard link, তাই একই dump তিনবার যেত (দরকার হলে `monthly` job যোগ করা যায়) |
+| `--copy-links` | symlink অনুসরণ করলে একই ফাইল দুবার যেত, বা source folder-এর বাইরের কিছু চলে যেত |
+| নির্দিষ্ট কোনো app বা database-এর backup (যেমন Odoo, Postgres) | v1.1 থেকে সরানো হয়েছে। gdrive-bridge সাধারণ থাকবে: database backup container dump বানায়, gdrive-bridge সেই folder `path` দিয়ে নেয় |
+| `path` job-এ retention বা `sync` | host থেকে মোছা ফাইল Drive-এ থেকে যাক, এটাই ব্যাকআপের উদ্দেশ্য। ভুল করে মোছা ফাইলও ফেরত পাওয়া যায় |
 | container-এ Python / Node | image ছোট রাখা, শুধু busybox |
 | ERP-র দিকের code | gdrive-bridge শুধু সাধারণ JSON পাঠায়, ERP নিজে সিদ্ধান্ত নেয় |

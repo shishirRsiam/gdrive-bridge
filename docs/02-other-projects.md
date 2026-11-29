@@ -1,8 +1,8 @@
 # অন্য project-এর docker compose-এ কী করতে হবে
 
-এই ডকুমেন্টটা তাদের জন্য, যাদের নিজের compose project (Odoo, কোনো web app, script ...) থেকে
+এই ডকুমেন্টটা তাদের জন্য, যাদের নিজের compose project (কোনো web app, script ...) থেকে
 Google Drive-এ ফাইল পাঠাতে হবে। gdrive-bridge server-এ আগে থেকেই চালু থাকতে হবে
-(`/opt/gdrive-bridge`, দেখুন [README](../README.md#৫-প্রথম-server-এ-setup))।
+(`/opt/gdrive-bridge`, দেখুন [guide/01](guide/01-server-setup.md))। সহজ ভাষার সংস্করণ: [guide/05](guide/05-other-app.md)।
 
 **মূল কথা:** আপনার project কখনো Google Drive, rclone বা token-এর সাথে সরাসরি কাজ করে না।
 শুধু একটা নির্দিষ্ট local folder-এ ফাইল রাখে। বাকিটা gdrive-bridge করে।
@@ -11,10 +11,10 @@ Google Drive-এ ফাইল পাঠাতে হবে। gdrive-bridge serv
 
 | দরকার | উপায় | অংশ |
 |-------|-------|-----|
-| ব্যাকআপ, export, report Drive-এ পাঠানো | **Outbox** (প্রায় সবসময় এটাই) | [১](#১-outbox-ফাইল-drive-এ-পাঠানো) |
-| Odoo / Postgres database-এর রোজকার dump | **pg-backup service** | [২](#২-postgres-database-ব্যাকআপ) |
-| Odoo-র attachment (filestore) | **filestore sidecar** | [৩](#৩-odoo-filestore-ব্যাকআপ) |
-| Drive-এর ফাইল পড়া / দেখা | **Mount** (ঐচ্ছিক) | [৪](#৪-mount-drive-থেকে-পড়া) |
+| app-এর বানানো ফাইল (export, report, dump) Drive-এ **পাঠানো** (পরে server থেকে মুছে যায়) | **Outbox** | [১](#১-outbox-ফাইল-drive-এ-পাঠানো) |
+| server-এর কোনো folder বা ফাইলের **কপি** Drive-এ রাখা (server-এ থেকে যায়) | **`path` লাইন**, compose-এ কিছু করতে হয় না | [configuration §২ক](01-configuration.md#ক-path-host-এর-ফাইল-বা-folder-এর-ব্যাকআপ), [guide/03](guide/03-add-paths.md) |
+| database-এর ব্যাকআপ | আপনার নিজের database backup container dump বানাবে একটা folder-এ, সেই folder `path` দিয়ে, অথবা outbox-এ লিখে | [guide/03](guide/03-add-paths.md#database-এর-ব্যাকআপ) |
+| Drive-এর ফাইল পড়া / দেখা | **Mount** (ঐচ্ছিক) | [২](#২-mount-drive-থেকে-পড়া) |
 
 ---
 
@@ -34,7 +34,7 @@ gdrive-bridge uploader  ──move──►  gdrive:servers/<HOST_LABEL>/uploads
 
 ```sh
 cd /opt/gdrive-bridge
-nano .env                     # OUTBOX_PROJECTS=odoo,pg,misc,myapp
+nano .env                     # OUTBOX_PROJECTS=misc,myapp
 sh install.sh                 # /srv/gdrive-outbox/myapp বানায়: owner PUID:PGID, mode 2775
 ```
 
@@ -161,187 +161,7 @@ services:
 
 ---
 
-## ২. Postgres database ব্যাকআপ
-
-এটা যোগ করবেন **Postgres যে compose project-এ চলে** (Odoo / ERP) সেখানে, gdrive-bridge-এ না।
-ফাইল: [deploy/examples/postgres-backup/compose.snippet.yml](../deploy/examples/postgres-backup/compose.snippet.yml)
-(server-এ `/opt/gdrive-bridge/examples/postgres-backup/`)।
-
-### ধাপ ১: আসল নামগুলো খুঁজুন
-
-Odoo project-এর folder-এ (`db` এর জায়গায় আপনার Postgres service-এর নাম):
-
-```sh
-docker compose ps                                  # Postgres service-এর নাম
-docker compose exec db postgres --version          # major version, যেমন 16
-docker compose exec db env | grep POSTGRES_USER    # DB user (Odoo-তে সাধারণত odoo)
-docker compose exec db psql -U odoo -l             # কোন কোন database আছে
-```
-
-### ধাপ ২: সেই project-এর `.env`-এ যোগ করুন
-
-```sh
-PG_MAJOR=16                    # postgres --version-এর বড় সংখ্যা। image tag এর চেয়ে কম হলে চলবে না
-PG_BACKUP_HOST=db              # Postgres service-এর নাম
-PG_BACKUP_DB=gemten            # database (একাধিক হলে comma দিয়ে: gemten,test)
-PG_BACKUP_USER=odoo
-# POSTGRES_PASSWORD সাধারণত আগে থেকেই আছে (Odoo stack-এর db service এটা ব্যবহার করে)
-```
-
-### ধাপ ৩: compose-এ service যোগ করুন
-
-snippet-টার `pg-backup` service সেই project-এর `docker-compose.yml`-এর `services:`-এর নিচে
-বসান, আর `depends_on`-এ নিজের Postgres service-এর নাম দিন। যোগ করার পর ফাইলটা দেখতে এমন হবে:
-
-```yaml
-services:
-  db:                                   # আপনার আগে থেকে থাকা Postgres
-    image: postgres:16
-    environment:
-      POSTGRES_USER: odoo
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: postgres
-    volumes:
-      - odoo-db-data:/var/lib/postgresql/data
-
-  odoo:                                 # আপনার আগে থেকে থাকা Odoo
-    image: odoo:17
-    depends_on: [db]
-    volumes:
-      - odoo-web-data:/var/lib/odoo
-
-  pg-backup:                            # নতুন
-    image: prodrigestivill/postgres-backup-local:${PG_MAJOR}
-    restart: unless-stopped
-    depends_on: [db]
-    environment:
-      POSTGRES_HOST: ${PG_BACKUP_HOST}
-      POSTGRES_DB: ${PG_BACKUP_DB}
-      POSTGRES_USER: ${PG_BACKUP_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_EXTRA_OPTS: "-Z1"
-      SCHEDULE: "@daily"
-      BACKUP_KEEP_DAYS: 7
-      BACKUP_KEEP_WEEKS: 4
-      BACKUP_KEEP_MONTHS: 6
-      TZ: Asia/Dhaka
-    volumes:
-      - /var/backups/postgres:/backups
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-volumes:
-  odoo-db-data:
-  odoo-web-data:
-```
-
-(`db` আর `odoo`-এর অংশ শুধু বোঝানোর জন্য। আপনার নিজেরটা যেমন আছে তেমন রাখুন।)
-
-### ধাপ ৪: চালু করে পরীক্ষা
-
-```sh
-docker compose up -d pg-backup
-docker compose exec pg-backup /backup.sh          # এখনই একটা dump
-ls -la /var/backups/postgres/daily/               # gemten-20261129.sql.gz আর gemten-latest.sql.gz (symlink)
-```
-
-gdrive-bridge সেটা `gdrive:servers/<HOST_LABEL>/pg-backups/daily/`-এ পাঠাবে (২ মিনিট পার হলে,
-পরের run-এ)। পরীক্ষা: `cd /opt/gdrive-bridge && sh scripts/restore-test.sh`।
-
-**`SCHEDULE: "@daily"` মানে রাত 00:00 (Asia/Dhaka)।** অন্য সময় চাইলে cron format দিন,
-যেমন `"30 2 * * *"` (রাত 2:30)।
-
-### পরিষ্কার বিভাজন
-
-- **Local (`/var/backups/postgres`):** backup container নিজেই রাখে 7টা দৈনিক, 4টা সাপ্তাহিক,
-  6টা মাসিক dump।
-- **Drive:** gdrive-bridge রাখে শুধু `daily/`, 60 দিন।
-
-server হারালে Drive-এ থাকে শেষ 60 দিনের দৈনিক dump। আরো পুরোনো মাসিক কপি চাইলে
-[configuration.md](01-configuration.md#উদাহরণ)-এর `monthly` job দেখুন।
-
----
-
-## ৩. Odoo filestore ব্যাকআপ
-
-DB dump-এ Odoo-র attachment (ছবি, PDF, invoice ...) থাকে না। সেগুলো থাকে
-`/var/lib/odoo/filestore/<db>`-এ। **DB আর filestore দুটো ছাড়া Odoo পুরো ফেরত আসে না।**
-
-ফাইল: [deploy/examples/odoo-filestore/compose.snippet.yml](../deploy/examples/odoo-filestore/compose.snippet.yml)।
-এটাও যাবে Odoo project-এর compose-এ।
-
-### ধাপ ১: Odoo-র data volume খুঁজুন
-
-Odoo service-এর `volumes:` দেখুন। যেটা `/var/lib/odoo`-তে mount হয় সেটাই:
-
-```yaml
-  odoo:
-    volumes:
-      - odoo-web-data:/var/lib/odoo        # ← এই নাম: odoo-web-data
-```
-
-অথবা চালু container থেকে:
-
-```sh
-docker compose exec odoo ls /var/lib/odoo/filestore      # DB-র নামে folder দেখাবে
-```
-
-### ধাপ ২: `.env`-এ যোগ করুন
-
-```sh
-GDRIVE_BRIDGE_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.0   # /opt/gdrive-bridge/.env-এর মতো একই version
-ODOO_DB=gemten                       # filestore-এর ভেতরের folder-এর নাম = DB নাম
-ODOO_DATA_VOLUME=odoo-web-data       # ধাপ ১-এর নাম (named volume বা host path)
-FILESTORE_BACKUP_TIME=00:30          # pg dump (00:00)-এর কাছাকাছি
-```
-
-### ধাপ ৩: service যোগ করুন
-
-```yaml
-services:
-  # ... db, odoo, pg-backup ...
-
-  odoo-filestore-backup:
-    image: ${GDRIVE_BRIDGE_IMAGE}
-    restart: unless-stopped
-    user: "0:0"                           # filestore odoo user-এর, পড়তে root লাগে
-    command: ["filestore"]
-    environment:
-      ODOO_DB: ${ODOO_DB}
-      BACKUP_TIME: ${FILESTORE_BACKUP_TIME:-02:30}
-      TZ: Asia/Dhaka
-    volumes:
-      - ${ODOO_DATA_VOLUME}:/var/lib/odoo:ro       # শুধু পড়া
-      - /srv/gdrive-outbox/odoo:/outbox
-      - odoo-filestore-backup-state:/state
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-volumes:
-  # ... আগের volume-গুলো ...
-  odoo-filestore-backup-state:
-```
-
-`ODOO_DATA_VOLUME` named volume হলে সেটা এই compose ফাইলের `volumes:`-এ আগে থেকেই আছে (Odoo
-ব্যবহার করে), তাই আবার লিখতে হবে না।
-
-### ধাপ ৪: পরীক্ষা
-
-```sh
-docker compose up -d odoo-filestore-backup
-docker compose run --rm -e RUN_ON_START=true odoo-filestore-backup   # এখনই একবার (Ctrl+C দিয়ে থামান)
-ls -la /srv/gdrive-outbox/odoo/       # odoo-filestore-gemten-20261129-0030.tar.gz
-docker compose logs odoo-filestore-backup
-```
-
-কয়েক মিনিট পরে ফাইলটা outbox থেকে চলে যাবে, আর Drive-এ পাওয়া যাবে
-`servers/<HOST_LABEL>/uploads/odoo/`-এ।
-
----
-
-## ৪. Mount: Drive থেকে পড়া
+## ২. Mount: Drive থেকে পড়া
 
 শুধু তখন, যখন app-কে Drive-এর ফাইল **পড়তে** হবে (যেমন পুরোনো report দেখানো)। আগে gdrive-bridge-এ
 mount চালু করুন:
@@ -370,17 +190,16 @@ services:
 
 ---
 
-## ৫. Checklist: নতুন project যোগ করার সময়
+## ৩. Checklist: নতুন project যোগ করার সময়
 
 - [ ] `/opt/gdrive-bridge/.env`-এর `OUTBOX_PROJECTS`-এ নাম যোগ করে `sh install.sh`
 - [ ] compose-এ `/srv/gdrive-outbox/<project>:/export`
 - [ ] container root না হলে `user: "PUID:PGID"` অথবা `group_add: ["PGID"]`
 - [ ] লেখা `.part` → `mv`, নামে তারিখ-সময়
 - [ ] `docker compose exec uploader touch /state/run-now` দিয়ে পরীক্ষা, তারপর `scripts/status.sh`
-- [ ] Postgres থাকলে: `pg-backup` service, `restore-test.sh` একবার
-- [ ] Odoo থাকলে: filestore sidecar-ও
+- [ ] ফাইলের কপি server-এও রাখতে চাইলে outbox না, `path` লাইন ব্যবহার করুন
 
-## ৬. সাধারণ ভুল
+## ৪. সাধারণ ভুল
 
 | ভুল | কী হয় | ঠিক করা |
 |-----|--------|---------|
@@ -390,4 +209,4 @@ services:
 | outbox-এ রাখা ফাইল app পরে খোঁজে | ফাইল আর থাকে না (Drive-এ চলে গেছে) | local কপি আলাদা folder-এ |
 | দুই server-এ একই `HOST_LABEL` | একটা আরেকটার ফাইল overwrite করে | প্রতিটা server-এ আলাদা |
 | mount-এ sub-folder bind | mount restart-এর পরে ফাঁকা বা `Transport endpoint is not connected` | পুরো `/mnt/gdrive:...:rslave` |
-| `pg-backup`-এর `PG_MAJOR` server-এর চেয়ে কম | `pg_dump: server version mismatch` | `PG_MAJOR` = server-এর version বা বেশি |
+| চলমান database-এর folder (`/var/lib/docker/...`) `path`-এ দেওয়া | নিষিদ্ধ, job fail করে। দিলেও কপি নষ্ট হত | database backup container-এর dump-এর folder দিন |

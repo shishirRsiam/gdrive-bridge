@@ -4,7 +4,6 @@
 #   uploader [--once]   the upload loop (default)
 #   --once              same as "uploader --once"
 #   mount               FUSE mount of MOUNT_REMOTE at /data
-#   filestore           Odoo filestore backup sidecar
 #   healthcheck         uploader healthcheck
 #   export [DIR]        copy the deploy files (compose, .env.example, jobs.conf.example,
 #                       install.sh, scripts, examples) to DIR (default /out).
@@ -36,7 +35,6 @@ case "$cmd" in
     uploader) shift || true; exec /bin/sh "$APP/uploader.sh" "$@" ;;
     --once | --daemon) exec /bin/sh "$APP/uploader.sh" "$@" ;;
     mount) exec /bin/sh "$APP/mount.sh" ;;
-    filestore) exec /bin/sh "$APP/filestore-backup.sh" ;;
     healthcheck) exec /bin/sh "$APP/healthcheck.sh" ;;
     export) shift; export_files "${1:-/out}" ;;
     version) echo "$VERSION" ;;

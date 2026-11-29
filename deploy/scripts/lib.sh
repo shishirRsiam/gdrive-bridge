@@ -26,8 +26,15 @@ env_get() {
 }
 
 # docker compose for this deploy dir, whatever the current directory is.
+# With -f, compose no longer picks up docker-compose.override.yml by itself,
+# so it is added here when present (extra mounts for copy jobs live there).
 dc() {
-    docker compose --project-directory "$DEPLOY_DIR" -f "$DEPLOY_DIR/docker-compose.yml" "$@"
+    if [ -f "$DEPLOY_DIR/docker-compose.override.yml" ]; then
+        docker compose --project-directory "$DEPLOY_DIR" -f "$DEPLOY_DIR/docker-compose.yml" \
+            -f "$DEPLOY_DIR/docker-compose.override.yml" "$@"
+    else
+        docker compose --project-directory "$DEPLOY_DIR" -f "$DEPLOY_DIR/docker-compose.yml" "$@"
+    fi
 }
 
 # HOST_LABEL becomes a Drive folder name: one plain path segment.

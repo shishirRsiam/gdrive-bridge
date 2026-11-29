@@ -1,4 +1,23 @@
-# gdrive-bridge jobs (copy to jobs.conf). One job per line:
+# gdrive-bridge jobs (copy to jobs.conf).
+#
+# ---- 1. Back up files and folders of this server ----------------------------
+#
+#   path <full path on the server>
+#
+# One line per file or folder, as many as you want. Each one is copied to
+#   gdrive:servers/<HOST_LABEL>/files/<the same path>
+# e.g. "path /etc/nginx" -> gdrive:servers/<HOST_LABEL>/files/etc/nginx/...
+# Local files are never deleted; changed files are uploaded again. Folders are
+# checked every PATHS_INTERVAL minutes (.env). Spaces in the path are fine.
+# Not allowed: / /proc /sys /dev /run /var/lib/docker and the rclone config
+# folder. rclone.conf is never uploaded. For databases, let your database
+# backup container write dumps to a folder and add that folder here.
+#
+# path /etc/nginx
+# path /var/backups/mydb
+# path /home/<user>/documents
+#
+# ---- 2. Upload jobs -----------------------------------------------------------
 #
 #   <mode> <path_in_container> <remote_path> [retention_days]
 #
@@ -13,12 +32,12 @@
 # folder (gdrive:servers/<HOST_LABEL>/...) and nothing is overwritten. If
 # HOST_LABEL is missing, these jobs fail instead of writing to a shared folder.
 #
-# Paths are container paths: /outbox and /pg-backups (read-only) are mounted
-# by docker-compose.yml. Paths with spaces are not supported.
+# Paths are container paths. /outbox is mounted by docker-compose.yml; mount
+# more folders in docker-compose.override.yml. Paths with spaces are not supported.
 # Jobs run in order; a failing job does not stop the next one.
 
 move /outbox             gdrive:servers/${HOST_LABEL}/uploads            90
 
-# Only daily/: postgres-backup-local hard-links the same dump into daily/,
-# weekly/ and monthly/, so uploading all three would store each dump 3 times.
-copy /pg-backups/daily   gdrive:servers/${HOST_LABEL}/pg-backups/daily   60
+# Example copy job (keeps the local files). Needs /data/reports mounted through
+# docker-compose.override.yml first, see docs/01-configuration.md.
+# copy /data/reports     gdrive:servers/${HOST_LABEL}/reports            60

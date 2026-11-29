@@ -33,11 +33,14 @@ acquire_lock ───────────── না পেলে: log "a
 TMP=$(mktemp -d)
 REMOTES=$(rclone listremotes --long)     "name: type" তালিকা, কোনো secret না
 remote check: rclone lsd $HEALTH_REMOTE  একবার, fail হলে run-এর status fail
+_paths_due: trigger schedule হলে আর paths_last_run PATHS_INTERVAL মিনিটের কম পুরোনো হলে 0
 jobs.conf → comment আর ফাঁকা লাইন বাদ → $TMP/jobs.list
 প্রতিটা লাইন:
-    ${HOST_LABEL} বসানো (label ঠিক না থাকলে job fail, rclone চলেই না)
-    word-split → run_job mode src dst [retention]
+    "path ..." হলে: due না হলে বাদ, নইলে run_path_job <বাকি লাইন>     (§৩ক)
+    নইলে: ${HOST_LABEL} বসানো (label ঠিক না থাকলে job fail, rclone চলেই না)
+          word-split → run_job mode src dst [retention]
     ফল $TMP/jobs.json-এ এক লাইন JSON
+path লাইন থাকলে আর due হলে: paths_last_run ← epoch
 last_run.json.tmp লেখা → mv → last_run.json     (atomic)
 last_status ← ok|fail
 ok হলে last_success ← epoch
@@ -46,6 +49,29 @@ TMP মোছা, lock ছাড়া
 ```
 
 `--once` mode-এ এই একটা run হয়, আর exit code হয় `0` (ok), `1` (fail) বা `75` (lock)।
+
+## ৩ক. `path` job (`run_path_job`)
+
+compose host-এর `/`-কে container-এ `/host`-এ **read-only, rslave** mount করে। `path /etc/nginx`
+মানে `rclone copy /host/etc/nginx gdrive:servers/<HOST_LABEL>/files/etc/nginx`।
+
+যাচাই (প্রথম ভুলেই `fail`): শেষের `/` বাদ → `/` দিয়ে শুরু → `.`/`..` অংশ নেই → নিষিদ্ধ তালিকায় নেই
+(`/`, `/proc`, `/sys`, `/dev`, `/run`, `/var/lib/docker`, `/host`, আর এদের ভেতরের সব) → `HOST_RCLONE_CONFIG_DIR`
+বা তার ভেতরে না → `HOST_LABEL` ঠিক → `PATHS_REMOTE` (`gdrive:`) আছে।
+
+তারপর:
+- folder হলে `copy <src> <dst>`, একটা ফাইল হলে `copy <file> <dst-এর parent>`, কিছুই না থাকলে `skipped`।
+- filter: `--min-age`, `UPLOAD_EXCLUDES`, সবসময় `--exclude 'rclone.conf*'`। config folder path-এর ভেতরে
+  থাকলে `--exclude '/<relative>/**'`।
+- কখনো `move`, `sync` বা retention না, তাই host-এ কিছু বদলায় না, আর remote-এ কিছু মোছে না।
+- লাইনের বাকি পুরোটাই path (word-split হয় না), তাই space চলে।
+
+`/var/lib/docker` নিষিদ্ধ করার কারণ: চলমান database-এর data ফাইল চলার সময় কপি করলে কপিটা অসংগত হয়।
+তার জায়গায় database backup container-এর dump ব্যবহার করতে হয়।
+
+**নিরাপত্তা:** container host-এর সব ফাইল পড়তে পারে। কী upload হবে, সেটা শুধু `jobs.conf` ঠিক করে।
+container আগে থেকেই root, আর Drive-এর token-ও রাখে। তাই read-only `/` যোগ করায় নতুন ঝুঁকি কম,
+কিন্তু শূন্য না। image-এর code আর `jobs.conf`, দুটোই বিশ্বস্ত রাখতে হবে।
 
 ## ৩. একটা job (`run_job`)
 
@@ -74,7 +100,7 @@ TMP মোছা, lock ছাড়া
 ```
 
 কেন আলাদা আলাদা: rclone `--delete-empty-src-dirs` দিলে move-এর **root** folder মোছে না, কিন্তু
-তার ভেতরের খালি folder মোছে। পুরো `/outbox` একবারে move করলে খালি `odoo/` folder-টাও মুছে যেত।
+তার ভেতরের খালি folder মোছে। পুরো `/outbox` একবারে move করলে খালি `misc/` folder-টাও মুছে যেত।
 অন্য container ওই folder bind-mount করে রাখে, তাই folder মুছে আবার বানালে container-টা মুছে যাওয়া
 পুরোনো directory-তে লিখতে থাকত, আর সেই ফাইল কেউ দেখত না। প্রতিটা project folder-কে আলাদা move-এর
 root বানালে এই সমস্যা হয় না।
@@ -135,6 +161,7 @@ pipe-এর ভেতরে rclone-এর exit code হারায়, তা�
 | `last_status` | uploader | `ok` বা `fail`। `NOTIFY_ON=change` এটার সাথে মিলিয়ে দেখে |
 | `last_success` | uploader, শুধু ok হলে | epoch সেকেন্ড, healthcheck এটা দেখে |
 | `daemon_started` | uploader চালু হওয়ার সময় | epoch সেকেন্ড, প্রথম সফল run-এর আগে healthcheck এটা দেখে |
+| `paths_last_run` | uploader, path scan-এর পরে | epoch সেকেন্ড, `PATHS_INTERVAL` হিসাবের জন্য |
 | `run-now` | আপনি (`touch`) | থাকলে পরের poll-এ run, তারপর মুছে যায় |
 | `.lock/owner` | uploader, run চলার সময় | `<hostname> <pid>` |
 
@@ -158,7 +185,7 @@ now - ref > max  →  unhealthy
 
 Google access token প্রায় এক ঘণ্টা চলে। rclone refresh token দিয়ে নতুন token নিয়ে
 `rclone.conf`-এ লেখে। লেখে পাশে একটা temp ফাইল বানিয়ে rename করে, তাই **folder**-টা writable
-হতে হয়। সেজন্য `/opt/rclone` পুরো folder-টাই read-write mount হয়। শুধু ফাইল mount করলে
+হতে হয়। সেজন্য `RCLONE_CONFIG_DIR` (`/opt/gdrive-bridge/rclone`) পুরো folder-টাই read-write mount হয়। আলাদা sub-folder রাখা হয়েছে, যাতে `/opt/gdrive-bridge`-এর বাকি ফাইলে (`.env`, `jobs.conf`) container লিখতে না পারে। শুধু ফাইল mount করলে
 rename কাজ করে না, আর `:ro` করলে লেখাই যায় না। দুই ক্ষেত্রেই refresh token কিছুদিন পরে
 অচল মনে হতে পারে।
 

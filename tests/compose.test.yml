@@ -4,6 +4,7 @@ services:
   uploader:
     volumes:
       - ${TEST_REMOTE_DIR:?}:/remote
+      - ${TEST_DATA_DIR:?}:/data:ro
     environment:
       RUN_NOW_POLL: "1"
 

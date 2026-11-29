@@ -77,11 +77,12 @@ Content-Length: 684
   "duration_seconds": 8,
   "status": "fail",
   "remote_check": {"target": "gdrive:", "status": "ok", "error": ""},
+  "paths_scanned": true,
   "jobs_total": 2,
   "jobs_failed": 1,
   "jobs": [
     {"mode": "move", "src": "/outbox", "dst": "gdrive:servers/server1/uploads", "retention_days": 90, "status": "ok", "files": 3, "bytes": 52311, "deleted_remote": 0, "error": ""},
-    {"mode": "copy", "src": "/pg-backups/daily", "dst": "gdrive:servers/server1/pg-backups/daily", "retention_days": 60, "status": "fail", "files": 0, "bytes": 0, "deleted_remote": 0, "error": "couldn't list files: googleapi: Error 403: Rate Limit Exceeded"}
+    {"mode": "path", "src": "/var/backups/mydb", "dst": "gdrive:servers/server1/files/var/backups/mydb", "retention_days": null, "status": "fail", "files": 0, "bytes": 0, "deleted_remote": 0, "error": "couldn't list files: googleapi: Error 403: Rate Limit Exceeded"}
   ]
 }
 ```
@@ -97,6 +98,7 @@ Content-Length: 684
 | `duration_seconds` | integer | |
 | `status` | string | `ok` বা `fail`। সব job `ok`/`skipped` আর `remote_check` `ok`/`skipped` হলে তবেই `ok` |
 | `remote_check` | object | `target` (যেমন `gdrive:`), `status` (`ok`, `fail`, `skipped`), `error` (string, ফাঁকা হতে পারে) |
+| `paths_scanned` | boolean | এই run-এ `path` লাইনগুলো scan হয়েছে কি না (প্রতি `PATHS_INTERVAL` মিনিটে একবার)। `false` হলে `jobs`-এ path job থাকে না। v1.1 থেকে |
 | `jobs_total`, `jobs_failed` | integer | |
 | `jobs` | array | `jobs.conf`-এর ক্রমে প্রতিটা job |
 
@@ -104,11 +106,11 @@ Content-Length: 684
 
 | Field | Type | মানে |
 |-------|------|------|
-| `mode` | string | `move` বা `copy` (ভুল লাইন হলে যা লেখা ছিল) |
-| `src` | string | container-এর ভেতরের path |
+| `mode` | string | `move`, `copy` বা `path` (ভুল লাইন হলে যা লেখা ছিল) |
+| `src` | string | `move`/`copy`-এ container-এর ভেতরের path, `path`-এ host-এর path |
 | `dst` | string | remote path, `${HOST_LABEL}` বসানোর পরে |
 | `retention_days` | integer বা `null` | |
-| `status` | string | `ok`, `fail`, অথবা `skipped` (source folder এখনো নেই, এটা ভুল না) |
+| `status` | string | `ok`, `fail`, অথবা `skipped` (source folder বা path এখনো নেই) |
 | `files` | integer | এই run-এ কতগুলো ফাইল upload হলো |
 | `bytes` | integer | কত byte upload হলো |
 | `deleted_remote` | integer | retention-এ remote থেকে কতগুলো ফাইল মুছল (log level `INFO`/`DEBUG` হলে) |
@@ -135,9 +137,9 @@ plain text হিসেবে দেখান।
 | সমস্যা | যেসব job-এর `status == "fail"`, তাদের `dst` + `error` |
 | কাঁচা JSON | পুরো body (পরে খুঁজে দেখার জন্য) |
 
-আর প্রতিটা server-এর জন্য "শেষ সফল ব্যাকআপ কখন" রাখুন। Postgres dump-এর জন্য বিশেষভাবে
-দেখুন: `pg-backups/daily` job-এ `files > 0` থাকা শেষ run কবে হয়েছে। সেটা ২৬ ঘণ্টার বেশি পুরোনো
-হলে dump তৈরিই হচ্ছে না (backup container-এর সমস্যা), যদিও uploader `ok` দেখায়।
+আর প্রতিটা server-এর জন্য "শেষ সফল ব্যাকআপ কখন" রাখুন। database dump-এর folder-এর জন্য বিশেষভাবে
+দেখুন: সেই `path` job-এ (`src` = dump-এর folder) `files > 0` থাকা শেষ run কবে হয়েছে। সেটা ২৬ ঘণ্টার
+বেশি পুরোনো হলে নতুন dump তৈরিই হচ্ছে না (database backup container-এর সমস্যা), যদিও uploader `ok` দেখায়।
 
 ## পরীক্ষা করা
 
@@ -148,7 +150,7 @@ listener চালান:
 cd /opt/gdrive-bridge
 NET=$(docker compose ps -q uploader | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')
 # একটা terminal-এ (একটা request নিয়ে বন্ধ হয়)
-docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.0 \
+docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.1 \
   -c 'printf "HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n" | nc -l -p 8080'
 ```
 

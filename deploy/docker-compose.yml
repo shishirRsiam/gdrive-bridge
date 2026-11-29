@@ -8,8 +8,10 @@
 #   docker compose pull && docker compose up -d       -> after changing the version in .env
 #
 # All code is inside the image (GDRIVE_BRIDGE_IMAGE). Pin a version tag, never :latest.
+# Extra folders for "copy" jobs go into docker-compose.override.yml next to this
+# file: compose reads it automatically, and updates never overwrite it.
 
-x-image: &image ${GDRIVE_BRIDGE_IMAGE:?set GDRIVE_BRIDGE_IMAGE in .env, e.g. ghcr.io/shishirrsiam/gdrive-bridge:v1.0}
+x-image: &image ${GDRIVE_BRIDGE_IMAGE:?set GDRIVE_BRIDGE_IMAGE in .env, e.g. ghcr.io/shishirrsiam/gdrive-bridge:v1.1}
 
 x-logging: &logging
   driver: json-file
@@ -23,7 +25,7 @@ x-logging: &logging
 # config by writing a temp file next to it and renaming it, which needs a
 # writable directory. A read-only mount would make every refresh fail and the
 # refresh token would eventually look "expired".
-x-rclone-config: &rclone-config "${RCLONE_CONFIG_DIR:-/opt/rclone}:/config/rclone"
+x-rclone-config: &rclone-config "${RCLONE_CONFIG_DIR:-/opt/gdrive-bridge/rclone}:/config/rclone"
 
 services:
   uploader:
@@ -54,13 +56,18 @@ services:
       NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
       NOTIFY_ON: ${NOTIFY_ON:-failure}
       NOTIFY_AUTH_HEADER: ${NOTIFY_AUTH_HEADER:-}
+      PATHS_INTERVAL: ${PATHS_INTERVAL:-60}
+      HOST_RCLONE_CONFIG_DIR: ${RCLONE_CONFIG_DIR:-/opt/gdrive-bridge/rclone}
     volumes:
       - *rclone-config
       - ${JOBS_FILE:-./jobs.conf}:/etc/gdrive-bridge/jobs.conf:ro
       - ${OUTBOX_DIR:-/srv/gdrive-outbox}:/outbox
-      - ${PG_BACKUP_DIR:-/var/backups/postgres}:/pg-backups:ro
       - ${STATE_DIR:-/srv/gdrive-bridge/state}:/state
       - ${LOG_DIR:-/srv/gdrive-bridge/logs}:/logs
+      # The whole host, READ-ONLY, for "path" jobs in jobs.conf (back up any
+      # file or folder by its host path). rslave: mounts made on the host later
+      # show up here and unmounts are not held back by this container.
+      - /:/host:ro,rslave
     healthcheck:
       test: ["CMD", "/bin/sh", "/app/healthcheck.sh"]
       interval: 60s

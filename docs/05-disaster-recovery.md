@@ -1,166 +1,93 @@
-# Disaster recovery: Drive থেকে সব ফিরিয়ে আনা
+# Disaster recovery: Drive থেকে ফেরত আনা
 
-**কখন দরকার:** server হারিয়ে গেছে, disk নষ্ট হয়েছে, অথবা ভুল করে database মুছে গেছে।
-`restore-test.sh` শুধু পরীক্ষা করে। এই ডকুমেন্টটা **আসল** restore-এর জন্য।
+> সহজ ভাষার সংস্করণ: [guide/08](guide/08-restore.md)। এই পাতাটা command সহ technical সংস্করণ।
 
-> ⚠️ চালু production database-এর ওপর restore করার আগে অবশ্যই সেটার একটা কপি রাখুন
-> (ধাপ ৪-এর শুরু)। আর প্রথমে [restore-test](../README.md#১২-restore-test) দিয়ে
-> নিশ্চিত হয়ে নিন যে dump ঠিক আছে।
+## Drive-এ কী কোথায় থাকে
 
-## কী কী ফেরত পাওয়া যায়
+| উৎস | Drive-এ | কতদিন |
+|-----|---------|-------|
+| `path` লাইন | `servers/<label>/files/<host-path>` | সবসময় (gdrive-bridge কখনো মোছে না) |
+| outbox (`move`) | `servers/<label>/uploads/<project>/` | `jobs.conf`-এর retention অনুযায়ী (default 90 দিন) |
+| নিজের `copy` job | `jobs.conf`-এ যেখানে দিয়েছেন | retention অনুযায়ী |
 
-| জিনিস | Drive-এ কোথায় | কতদিনের |
-|-------|----------------|---------|
-| Postgres dump (প্রতিদিন একটা) | `servers/<label>/pg-backups/daily/<db>-YYYYmmdd.sql.gz` | শেষ 60 দিন |
-| Odoo filestore (প্রতিদিন একটা) | `servers/<label>/uploads/odoo/odoo-filestore-<db>-YYYYmmdd-HHMM.tar.gz` | শেষ 90 দিন |
-| outbox-এর অন্য ফাইল | `servers/<label>/uploads/<project>/` | শেষ 90 দিন |
+`path`-এর কপি সবসময় **শেষ scan-এর অবস্থা** দেখায়। scan-এর পরে বদলানো ফাইল পরের scan-এর আগে
+Drive-এ থাকে না।
 
-**শেষ dump-এর পরের ডেটা হারাবে।** `@daily` schedule হলে সর্বোচ্চ প্রায় এক দিনের।
+## ১. একটা ফাইল বা folder ফেরত আনা
 
-## ০. নতুন server প্রস্তুত করা
-
-1. Docker আর Docker Compose v2 install করুন।
-2. `rclone.conf` কপি করুন (README [§৬](../README.md#৬-নতুন-server-যোগ-করা))। সব server-এর
-   কপি একই, তাই অন্য যেকোনো চালু server থেকে নিলেই হবে। কোনো server না থাকলে আবার login করুন।
-   একই client ID দিয়ে login করতে হবে, নইলে পুরোনো ফাইল দেখা যাবে না (`drive.file`)।
-3. gdrive-bridge install করুন। **পুরোনো `HOST_LABEL` দিন**, যদি এই server পুরোনোটার জায়গা নেয়।
-   তাহলে নতুন ব্যাকআপ একই folder-এ যাবে, আর retention-ও আগের মতো চলবে:
-
-```sh
-sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/gdrive-bridge
-docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.0 export
-sh /opt/gdrive-bridge/install.sh --host-label server1
-```
-
-**uploader এখনো চালু করবেন না** (`--start` দেবেন না)। নইলে restore শেষ হওয়ার আগে retention চলবে।
-
-## ১. কোন ব্যাকআপ নেবেন তা খোঁজা
+সবসময় আগে একটা আলাদা folder-এ নামান, দেখে নিন, তারপর আসল জায়গায় রাখুন।
 
 ```sh
 cd /opt/gdrive-bridge
-sh scripts/drive-ls.sh servers 1                                   # কোন কোন server-এর folder আছে
-sh scripts/drive-ls.sh servers/server1/pg-backups/daily         # dump-এর তালিকা, তারিখ সহ
-sh scripts/drive-ls.sh servers/server1/uploads/odoo             # filestore-এর তালিকা
-```
+L=$(grep '^HOST_LABEL=' .env | cut -d= -f2)
+mkdir -p ~/restore
 
-একই দিনের dump আর filestore বেছে নিন (যেমন `gemten-20261129.sql.gz` আর
-`odoo-filestore-gemten-20261129-0030.tar.gz`)।
+# তালিকা দেখা
+sh scripts/drive-ls.sh servers/$L/files/etc 2
 
-## ২. নামানো
-
-```sh
-install -d -m 700 ~/restore
-L=server1
+# একটা folder
 docker compose run --rm --no-deps -v "$HOME/restore:/restore" uploader \
-    copy gdrive:servers/$L/pg-backups/daily/gemten-20261129.sql.gz /restore/
+    copy gdrive:servers/$L/files/etc/nginx /restore/etc/nginx
+
+# একটা ফাইল
 docker compose run --rm --no-deps -v "$HOME/restore:/restore" uploader \
-    copy gdrive:servers/$L/uploads/odoo/odoo-filestore-gemten-20261129-0030.tar.gz /restore/
+    copyto gdrive:servers/$L/files/etc/hosts /restore/etc/hosts
 
-ls -la ~/restore
-gzip -t ~/restore/gemten-20261129.sql.gz && echo "dump ok"
-tar -tzf ~/restore/odoo-filestore-gemten-20261129-0030.tar.gz | head
+ls -laR ~/restore | head
 ```
 
-## ৩. Odoo stack চালু করা (শুধু database)
-
-Odoo project-এর compose ফাইল নতুন server-এ রাখুন (তার নিজের repo বা ব্যাকআপ থেকে), `.env` সহ।
-`POSTGRES_PASSWORD` আগের মতোই দিন। তারপর **শুধু db** চালু করুন:
+container root হিসেবে চলে, তাই নামানো ফাইলের owner `root`। আসল জায়গায় রাখার সময় owner আর
+permission আগের মতো করুন:
 
 ```sh
-cd /path/to/odoo-project
-docker compose up -d db
-docker compose exec db pg_isready -U odoo
+sudo cp -a /etc/nginx /etc/nginx.before-restore            # আগের অবস্থা রেখে দেওয়া
+sudo cp -r ~/restore/etc/nginx/. /etc/nginx/
+sudo chown -R root:root /etc/nginx                          # যার যা ছিল
+rm -r ~/restore
 ```
 
-Odoo নিজে এখনো চালু করবেন না। চালু হলে খালি database বানিয়ে ফেলতে পারে।
+Drive শুধু ফাইলের বিষয়বস্তু আর modification time রাখে। Unix owner, permission, symlink রাখে না
+(symlink upload-ই হয় না)। script-এর execute permission (`chmod +x`) ফেরত আনার পর আবার দিতে হয়।
 
-## ৪. Database restore
+### অন্য server-এর ফাইল
 
-**এই server-এ আগে থেকেই DB থাকলে** (যেমন ভুল করে ডেটা মুছে গেছে, server হারায়নি),
-আগে Odoo থামান আর DB-র একটা কপি রাখুন:
+`L`-এর জায়গায় সেই server-এর label দিন। সব server-এর ফাইল একই Drive-এ, `servers/<label>/`-এর নিচে থাকে।
 
-```sh
-docker compose stop odoo
-docker compose exec -T db pg_dump -U odoo gemten | gzip > ~/restore/before-restore-$(date +%Y%m%d-%H%M).sql.gz
-docker compose exec -T db psql -U odoo -d postgres -c 'ALTER DATABASE gemten RENAME TO gemten_old'
-```
+### browser দিয়ে
 
-তারপর নতুন ফাঁকা DB, একই নামে, owner `odoo`:
+<https://drive.google.com> → `servers/<label>/...` → Download। অল্প কয়েকটা ফাইলের জন্য এটাই সহজ।
 
-```sh
-docker compose exec -T db createdb -U odoo -O odoo gemten
-gunzip -c ~/restore/gemten-20261129.sql.gz \
-  | docker compose exec -T db psql -U odoo -d gemten -q 2> ~/restore/restore-errors.log
-grep -c ERROR ~/restore/restore-errors.log; head ~/restore/restore-errors.log
-```
+## ২. database
 
-- restore চলার সময় screen-এ একটা `set_config` টেবিল দেখাতে পারে। এটা স্বাভাবিক।
-- `ERROR` গোনা `0` হওয়াই ভালো। দু-একটা `already exists` (যেমন `plpgsql` extension) সাধারণত সমস্যা না।
-  `permission denied` বা `role ... does not exist` এলে থামুন: সেই role আগে বানাতে হবে।
-- dump-এ `OWNER TO odoo` থাকে, তাই `odoo` role থাকতেই হবে (Odoo stack-এর `POSTGRES_USER`)।
+gdrive-bridge database নিজে কপি করে না। `/var/lib/docker` নিষিদ্ধ, কারণ চলার সময় নেওয়া কপি ব্যবহার করা যায় না।
+database backup container dump বানায়, gdrive-bridge সেই dump-এর folder `path` দিয়ে কপি করে।
 
-পরীক্ষা:
+ফেরত আনা:
+1. ওপরের ১ দিয়ে dump ফাইল নামান।
+2. database-এর নিজের restore tool দিয়ে (যেমন `psql`, `pg_restore`, `mysql`) **আগে একটা আলাদা test
+   database-এ** খুলে দেখুন। তারপর পরিকল্পনা করে production-এ।
+3. ঠিক command নির্ভর করে database আর backup container-এর ওপর। সেটা ওই container-এর ডকুমেন্টে দেখুন।
 
-```sh
-docker compose exec -T db psql -U odoo -d gemten -tAc "select count(*) from res_users"
-docker compose exec -T db psql -U odoo -d gemten -tAc "select max(create_date) from account_move"   # শেষ ডেটা কবের
-```
+## ৩. পুরো server আবার বানানো
 
-## ৫. Filestore restore
+1. নতুন server-এ Docker।
+2. `rclone.conf` কপি ([guide/06 ধাপ ১](guide/06-new-server.md#ধাপ-১-google-এর-চাবির-ফাইল-কপি-করা))।
+   **একই Client ID**-র ফাইল লাগবে, নইলে `drive.file` scope-এর কারণে পুরোনো ফাইল দেখা যাবে না।
+3. install, **পুরোনো label দিয়ে**, কিন্তু এখনই চালু না:
 
-Odoo-র data volume-এ (`/var/lib/odoo`) filestore রাখুন। volume-এর নাম Odoo service-এর
-`volumes:`-এ পাওয়া যায় (যেমন `odoo-web-data`)। compose project-এর নাম সামনে যোগ হয়:
-`docker volume ls | grep odoo-web-data` দিয়ে পুরো নামটা দেখে নিন।
+   ```sh
+   sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/gdrive-bridge
+   docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:<version> export
+   sh /opt/gdrive-bridge/install.sh --host-label <old-label>
+   ```
 
-```sh
-VOL=odooproject_odoo-web-data          # docker volume ls থেকে পুরো নাম
-docker run --rm -v "$VOL":/var/lib/odoo -v "$HOME/restore":/restore:ro alpine:3.20.3 sh -euc '
-  mkdir -p /var/lib/odoo/filestore
-  if [ -e /var/lib/odoo/filestore/gemten ]; then
-    mv /var/lib/odoo/filestore/gemten /var/lib/odoo/filestore/gemten.old
-  fi
-  tar -xzf /restore/odoo-filestore-gemten-20261129-0030.tar.gz -C /var/lib/odoo/filestore
-  chown -R 101:101 /var/lib/odoo
-'
-```
+4. **`jobs.conf`-এ `path` লাইন দেওয়ার আগে** ১-এর মতো দরকারি folder-গুলো ফেরত আনুন। আগে `path`
+   চালু করলে নতুন server-এর default বা খালি ফাইল Drive-এর পুরোনো কপির ওপর লিখে দিতে পারে।
+   `copy` remote-এর ফাইল মোছে না, কিন্তু একই নামের ফাইল বদলে দেয়।
+5. app আর database চালু করুন, database dump থেকে restore করুন (২)।
+6. তারপর `jobs.conf`-এ `path` লাইনগুলো দিন, আর `docker compose up -d`।
 
-- archive-এর ভেতরে `gemten/...` আছে, তাই `filestore/gemten/` তৈরি হয়। folder-এর নাম DB-র নামের সাথে **হুবহু**
-  মিলতে হবে।
-- `101:101` হলো official Odoo image-এর `odoo` user। আপনার image-এ কত, সেটা দেখে নিন:
-  `docker compose run --rm --no-deps odoo id`।
+## ৪. অনুশীলন
 
-## ৬. Odoo চালু ও যাচাই
-
-```sh
-docker compose up -d
-docker compose logs -f odoo          # error নেই তো?
-```
-
-browser-এ login করুন। কয়েকটা পুরোনো attachment (invoice PDF, product image) খুলে দেখুন।
-filestore ঠিক না থাকলে ছবি ভাঙা দেখায়, আর log-এ `FileNotFoundError` আসে।
-
-## ৭. ব্যাকআপ আবার চালু করা
-
-```sh
-cd /path/to/odoo-project && docker compose up -d pg-backup odoo-filestore-backup
-cd /opt/gdrive-bridge && docker compose up -d && sh scripts/status.sh
-```
-
-পরের দিন দেখে নিন নতুন dump Drive-এ গেছে কি না ([operations.md](03-operations.md#২-নিয়মিত-check))।
-
-## ৮. পরিষ্কার করা
-
-সব ঠিক থাকলে কয়েক দিন পরে:
-
-```sh
-docker compose exec -T db psql -U odoo -d postgres -c 'DROP DATABASE gemten_old'   # যদি বানিয়েছিলেন
-rm -rf ~/restore      # dump-এ সব ডেটা আছে, রেখে দেবেন না
-```
-
-`filestore/gemten.old` থাকলে সেটাও মুছে দিন।
-
-## Restore drill (অনুশীলন)
-
-বছরে অন্তত একবার পুরো প্রক্রিয়াটা একটা test server বা আলাদা compose project-এ করে দেখুন।
-সময় লিখে রাখুন (কত মিনিটে সব ফেরত এলো)। মাসিক `restore-test.sh --into-db --cleanup` শুধু dump
-পরীক্ষা করে। filestore আর Odoo চালু হওয়া এই drill-এই কেবল ধরা পড়ে।
+বছরে অন্তত একবার একটা test server-এ ৩ পুরোটা করুন, আর সময় লিখে রাখুন। মাসে একবার ১ দিয়ে একটা
+ফাইল নামিয়ে মিলিয়ে দেখুন ([guide/04](guide/04-check-backup.md#খ-প্রতি-মাসে-একটা-ফাইল-ফেরত-এনে-দেখা))।

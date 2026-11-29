@@ -26,9 +26,5 @@ if HOST_LABEL='' GDRIVE_BRIDGE_IMAGE=x docker compose --project-directory deploy
     echo "deploy/docker-compose.yml accepts an empty HOST_LABEL" >&2
     exit 1
 fi
-PG_MAJOR=16 PG_BACKUP_HOST=db PG_BACKUP_DB=x PG_BACKUP_USER=x POSTGRES_PASSWORD=x \
-    docker compose -f deploy/examples/postgres-backup/compose.snippet.yml config -q
-GDRIVE_BRIDGE_IMAGE=x ODOO_DB=x ODOO_DATA_VOLUME=/var/lib/odoo-data \
-    docker compose -f deploy/examples/odoo-filestore/compose.snippet.yml config -q
 docker compose -f deploy/examples/any-app/compose.snippet.yml config -q
 echo " ok"

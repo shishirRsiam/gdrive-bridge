@@ -8,3 +8,4 @@ deploy/jobs.conf
 **/*.tar.gz
 state
 logs
+deploy/rclone

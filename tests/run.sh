@@ -74,8 +74,8 @@ else
 fi
 
 # ------------------------------------------------------------------ setup ---
-mkdir -p "$T/config" "$T/outbox/odoo/nested" "$T/outbox/pg" "$T/pg/daily" \
-    "$R/uploads/odoo" "$R/uploads/olddir" "$R/pg-backups/daily" \
+mkdir -p "$T/config" "$T/outbox/app/nested" "$T/outbox/pg" "$T/data/daily" \
+    "$R/uploads/app" "$R/uploads/olddir" "$R/reports/daily" \
     "$T/state" "$T/logs" "$T/hook"
 
 cat >"$T/config/rclone.conf" <<'EOF'
@@ -89,7 +89,7 @@ GDRIVE_BRIDGE_IMAGE=$IMAGE
 HOST_LABEL=testhost
 RCLONE_CONFIG_DIR=$T/config
 OUTBOX_DIR=$T/outbox
-PG_BACKUP_DIR=$T/pg
+TEST_DATA_DIR=$T/data
 STATE_DIR=$T/state
 LOG_DIR=$T/logs
 JOBS_FILE=$T/jobs.conf
@@ -105,67 +105,68 @@ TZ=Asia/Dhaka
 EOF
 
 # Outbox content
-echo filestore >"$T/outbox/odoo/old.tar.gz"
-echo deep >"$T/outbox/odoo/nested/deep.txt"
+echo archive >"$T/outbox/app/old.tar.gz"
+echo deep >"$T/outbox/app/nested/deep.txt"
 echo loose >"$T/outbox/root.txt"
-echo partial >"$T/outbox/odoo/upload.tar.gz.part"
-echo young >"$T/outbox/odoo/fresh.txt"
-old "10 minutes ago" "$T/outbox/odoo/old.tar.gz"
-old "10 minutes ago" "$T/outbox/odoo/nested/deep.txt"
+echo partial >"$T/outbox/app/upload.tar.gz.part"
+echo young >"$T/outbox/app/fresh.txt"
+old "10 minutes ago" "$T/outbox/app/old.tar.gz"
+old "10 minutes ago" "$T/outbox/app/nested/deep.txt"
 old "10 minutes ago" "$T/outbox/root.txt"
-old "10 minutes ago" "$T/outbox/odoo/upload.tar.gz.part"
+old "10 minutes ago" "$T/outbox/app/upload.tar.gz.part"
 
-# Postgres backup folder, laid out like postgres-backup-local does it
-echo dump >"$T/pg/daily/erp-20261101.sql.gz"
-old "10 minutes ago" "$T/pg/daily/erp-20261101.sql.gz"
-ln -s erp-20261101.sql.gz "$T/pg/daily/erp-latest.sql.gz"
+# A read-only folder for the copy job (mounted at /data by compose.test.yml),
+# with a symlink that must never be uploaded.
+echo report >"$T/data/daily/report-20261101.csv"
+old "10 minutes ago" "$T/data/daily/report-20261101.csv"
+ln -s report-20261101.csv "$T/data/daily/report-latest.csv"
 
 # Remote content for the retention test
-echo a >"$R/uploads/odoo/ancient.txt"
-echo b >"$R/uploads/odoo/recent.txt"
+echo a >"$R/uploads/app/ancient.txt"
+echo b >"$R/uploads/app/recent.txt"
 echo c >"$R/uploads/olddir/x.txt"
-echo d >"$R/pg-backups/daily/erp-20260901.sql.gz"
-old "100 days ago" "$R/uploads/odoo/ancient.txt"
-old "10 days ago" "$R/uploads/odoo/recent.txt"
+echo d >"$R/reports/daily/report-20260901.csv"
+old "100 days ago" "$R/uploads/app/ancient.txt"
+old "10 days ago" "$R/uploads/app/recent.txt"
 old "100 days ago" "$R/uploads/olddir/x.txt"
-old "61 days ago" "$R/pg-backups/daily/erp-20260901.sql.gz"
+old "61 days ago" "$R/reports/daily/report-20260901.csv"
 
 cat >"$T/jobs.conf" <<'EOF'
 # test jobs
 move /outbox gdrive:servers/${HOST_LABEL}/uploads 90
 move /outbox/pg nosuchremote:somewhere
-copy /pg-backups/daily gdrive:servers/${HOST_LABEL}/pg-backups/daily 60
+copy /data/daily gdrive:servers/${HOST_LABEL}/reports/daily 60
 EOF
 
 echo "== run 1: move / copy / retention / failing job"
 rc=0
 compose run --rm -T uploader --once >"$T/run1.out" 2>&1 || rc=$?
 check "run with a failing job exits 1" [ "$rc" -eq 1 ]
-check "outbox file moved to remote" exists "$R/uploads/odoo/old.tar.gz"
-check "moved file removed from outbox" missing "$T/outbox/odoo/old.tar.gz"
-check "nested file moved" exists "$R/uploads/odoo/nested/deep.txt"
-check "empty nested folder removed locally" missing "$T/outbox/odoo/nested"
+check "outbox file moved to remote" exists "$R/uploads/app/old.tar.gz"
+check "moved file removed from outbox" missing "$T/outbox/app/old.tar.gz"
+check "nested file moved" exists "$R/uploads/app/nested/deep.txt"
+check "empty nested folder removed locally" missing "$T/outbox/app/nested"
 check "loose top-level file moved" exists "$R/uploads/root.txt"
-check "project folder odoo/ kept" [ -d "$T/outbox/odoo" ]
+check "project folder app/ kept" [ -d "$T/outbox/app" ]
 check "empty project folder pg/ kept" [ -d "$T/outbox/pg" ]
-check ".part file stays in outbox" exists "$T/outbox/odoo/upload.tar.gz.part"
-check ".part file not uploaded" missing "$R/uploads/odoo/upload.tar.gz.part"
-check "file younger than MIN_AGE stays" exists "$T/outbox/odoo/fresh.txt"
-check "young file not uploaded" missing "$R/uploads/odoo/fresh.txt"
-check "copy job uploaded the dump" exists "$R/pg-backups/daily/erp-20261101.sql.gz"
-check "copy job kept the local dump" exists "$T/pg/daily/erp-20261101.sql.gz"
-check "symlink *-latest not uploaded" missing "$R/pg-backups/daily/erp-latest.sql.gz"
-check "retention deleted 100-day-old file (90d)" missing "$R/uploads/odoo/ancient.txt"
-check "retention kept 10-day-old file" exists "$R/uploads/odoo/recent.txt"
+check ".part file stays in outbox" exists "$T/outbox/app/upload.tar.gz.part"
+check ".part file not uploaded" missing "$R/uploads/app/upload.tar.gz.part"
+check "file younger than MIN_AGE stays" exists "$T/outbox/app/fresh.txt"
+check "young file not uploaded" missing "$R/uploads/app/fresh.txt"
+check "copy job uploaded the file" exists "$R/reports/daily/report-20261101.csv"
+check "copy job kept the local file" exists "$T/data/daily/report-20261101.csv"
+check "symlink not uploaded" missing "$R/reports/daily/report-latest.csv"
+check "retention deleted 100-day-old file (90d)" missing "$R/uploads/app/ancient.txt"
+check "retention kept 10-day-old file" exists "$R/uploads/app/recent.txt"
 check "retention removed emptied remote folder" missing "$R/uploads/olddir"
-check "retention deleted 61-day-old dump (60d)" missing "$R/pg-backups/daily/erp-20260901.sql.gz"
+check "retention deleted 61-day-old file (60d)" missing "$R/reports/daily/report-20260901.csv"
 check "last_run.json written" exists "$T/state/last_run.json"
 check "overall status fail" json_has '"status": "fail"'
 check "bad remote job marked fail" grep -q '"dst": "nosuchremote:somewhere".*"status": "fail"' "$T/state/last_run.json"
-check "job after the failing one still ran ok" grep -q '"dst": "gdrive:servers/testhost/pg-backups/daily".*"status": "ok", "files": 1' "$T/state/last_run.json"
+check "job after the failing one still ran ok" grep -q '"dst": "gdrive:servers/testhost/reports/daily".*"status": "ok", "files": 1' "$T/state/last_run.json"
 check "move job counted 3 files" grep -q '"dst": "gdrive:servers/testhost/uploads".*"status": "ok", "files": 3' "$T/state/last_run.json"
 check "retention count recorded (uploads: 2)" grep -q '"dst": "gdrive:servers/testhost/uploads".*"deleted_remote": 2' "$T/state/last_run.json"
-check "retention count recorded (pg: 1)" grep -q '"dst": "gdrive:servers/testhost/pg-backups/daily".*"deleted_remote": 1' "$T/state/last_run.json"
+check "retention count recorded (reports: 1)" grep -q '"dst": "gdrive:servers/testhost/reports/daily".*"deleted_remote": 1' "$T/state/last_run.json"
 check "retention ran on the alias remote" log_has '+ rclone delete gdrive:servers/testhost/uploads --min-age 90d'
 check "no Drive-only flag for a non-Drive remote" log_lacks '--drive-use-trash'
 if command -v jq >/dev/null 2>&1; then
@@ -177,7 +178,7 @@ check "lock released" missing "$T/state/.lock"
 echo "== run 2: only good jobs -> ok"
 cat >"$T/jobs.conf" <<'EOF'
 move /outbox gdrive:servers/${HOST_LABEL}/uploads 90
-copy /pg-backups/daily gdrive:servers/${HOST_LABEL}/pg-backups/daily 60
+copy /data/daily gdrive:servers/${HOST_LABEL}/reports/daily 60
 EOF
 rc=0
 compose run --rm -T uploader --once >"$T/run2.out" 2>&1 || rc=$?
@@ -185,7 +186,7 @@ check "clean run exits 0" [ "$rc" -eq 0 ]
 check "last_run.json status ok" json_has '^  "status": "ok"'
 check "last_success written" exists "$T/state/last_success"
 
-check "per-server Drive folder used (servers/testhost)" [ -d "$R/uploads/odoo" ]
+check "per-server Drive folder used (servers/testhost)" [ -d "$R/uploads/app" ]
 
 echo "== HOST_LABEL missing/invalid: no fallback to a shared folder"
 rc=0
@@ -204,7 +205,11 @@ echo "# my jobs" >"$T/export/jobs.conf"
 docker run --rm -u "$(id -u):$(id -g)" -v "$T/export:/out" "$IMAGE" export >"$T/export.out" 2>&1 || true
 check "export wrote docker-compose.yml" exists "$T/export/docker-compose.yml"
 check "export wrote install.sh and scripts" exists "$T/export/scripts/update.sh"
-check "export wrote examples" exists "$T/export/examples/postgres-backup/compose.snippet.yml"
+check "export wrote examples" exists "$T/export/examples/any-app/compose.snippet.yml"
+check "export has no Odoo filestore example" missing "$T/export/examples/odoo-filestore"
+check "export has no Postgres example" missing "$T/export/examples/postgres-backup"
+check "export has no restore-test script" missing "$T/export/scripts/restore-test.sh"
+check "no filestore command in the image" sh -c "! docker run --rm '$IMAGE' --help 2>/dev/null | grep -q filestore && ! docker run --rm --entrypoint grep '$IMAGE' -q filestore /app/entrypoint.sh"
 check "export kept the existing .env" grep -qx 'HOST_LABEL=keepme' "$T/export/.env"
 check "export kept the existing jobs.conf" grep -qx '# my jobs' "$T/export/jobs.conf"
 check "export wrote VERSION" exists "$T/export/VERSION"
@@ -214,6 +219,63 @@ if [ -z "${TEST_IMAGE:-}" ]; then
     check "version command" sh -c "docker run --rm '$IMAGE' version | grep -qx test"
 fi
 check "other commands go to rclone" sh -c "docker run --rm '$IMAGE' --version | grep -q '^rclone v1\.68'"
+
+echo "== path jobs: back up host files and folders by their path"
+H="$T/hostfiles"
+F="$R/files${H}"                 # where they land: servers/testhost/files/<host path>
+mkdir -p "$H/conf/sub" "$H/with space" "$H/secret"
+echo a >"$H/conf/app.ini"
+echo b >"$H/conf/sub/nested.ini"
+echo c >"$H/conf/upload.part"
+echo token >"$H/conf/rclone.conf"
+echo d >"$H/single.txt"
+echo e >"$H/with space/x.txt"
+for f in "$H/conf/app.ini" "$H/conf/sub/nested.ini" "$H/conf/upload.part" "$H/conf/rclone.conf" \
+    "$H/single.txt" "$H/with space/x.txt"; do old "10 minutes ago" "$f"; done
+cp "$T/jobs.conf" "$T/jobs.conf.saved"
+{
+    echo "path $H/conf"
+    echo "path $H/single.txt"
+    echo "path $H/with space"
+    echo "path $H/does-not-exist"
+    echo "path /"
+    echo "path /proc/sys"
+    echo "path /var/lib/docker/volumes"
+    echo "path $T/config"
+} >"$T/jobs.conf"
+rc=0
+compose run --rm -T uploader --once >"$T/paths.out" 2>&1 || rc=$?
+check "path run exits 1 (forbidden paths fail)" [ "$rc" -eq 1 ]
+check "folder copied under files/<host path>" exists "$F/conf/app.ini"
+check "nested file copied" exists "$F/conf/sub/nested.ini"
+check "local files kept (copy, not move)" exists "$H/conf/app.ini"
+check "single file copied into its parent folder" exists "$F/single.txt"
+check "path with a space works" exists "$F/with space/x.txt"
+check ".part not uploaded by path job" missing "$F/conf/upload.part"
+check "rclone.conf never uploaded" missing "$F/conf/rclone.conf"
+check "missing path is skipped, not failed" grep -q '"src": "'"$H"'/does-not-exist".*"status": "skipped"' "$T/state/last_run.json"
+check "/ refused" grep -q '"src": "/", .*"status": "fail"' "$T/state/last_run.json"
+check "/proc refused" grep -q '"src": "/proc/sys".*"status": "fail"' "$T/state/last_run.json"
+check "/var/lib/docker refused" grep -q '"src": "/var/lib/docker/volumes".*"status": "fail"' "$T/state/last_run.json"
+check "rclone config folder refused" grep -q '"src": "'"$T"'/config".*never uploaded' "$T/state/last_run.json"
+check "path job mode is path" grep -q '"mode": "path", "src": "'"$H"'/conf"' "$T/state/last_run.json"
+check "paths_scanned recorded" json_has '"paths_scanned": true'
+check "nothing written for refused paths" missing "$R/files/proc"
+echo f >"$H/conf/app.ini"
+old "5 minutes ago" "$H/conf/app.ini"
+echo "path $H/conf" >"$T/jobs.conf"
+compose run --rm -T uploader --once >/dev/null 2>&1 || true
+check "changed file uploaded again" grep -qx f "$F/conf/app.ini"
+echo token >"$H/secret/token.txt"
+echo tmp >"$H/conf/rclone.conf123456"
+old "10 minutes ago" "$H/secret/token.txt"
+old "10 minutes ago" "$H/conf/rclone.conf123456"
+echo "path $H" >"$T/jobs.conf"
+compose run --rm -T -e HOST_RCLONE_CONFIG_DIR="$H/secret" uploader --once >/dev/null 2>&1 || true
+check "parent path still uploads normal files" exists "$F/single.txt"
+check "config folder inside a path is skipped" missing "$F/secret/token.txt"
+check "rclone.conf temp files never uploaded" missing "$F/conf/rclone.conf123456"
+cat "$T/jobs.conf.saved" >"$T/jobs.conf"
 
 echo "== lock: overlapping runs"
 head -c 300000 /dev/zero >"$T/outbox/misc-big.bin"
@@ -250,12 +312,12 @@ NOTIFY_ON=always
 EOF
 compose up -d hook uploader >"$T/up.out" 2>&1
 check "daemon did a startup run" wait_trigger startup
-echo late >"$T/outbox/odoo/late.txt"
-old "10 minutes ago" "$T/outbox/odoo/late.txt"
+echo late >"$T/outbox/app/late.txt"
+old "10 minutes ago" "$T/outbox/app/late.txt"
 compose exec -T uploader touch /state/run-now
 check "run-now flag triggers a run" wait_trigger run-now
 check "run-now flag consumed" missing "$T/state/run-now"
-check "run-now run moved the new file" exists "$R/uploads/odoo/late.txt"
+check "run-now run moved the new file" exists "$R/uploads/app/late.txt"
 check "healthcheck reports healthy" health_ok
 check "webhook received a JSON POST" grep -q '"service": "gdrive-bridge"' "$T/hook/request.txt"
 check "webhook used POST" grep -q '^POST /backup-status' "$T/hook/request.txt"

@@ -3,6 +3,7 @@
 #
 # Run it from the deploy directory the image exported (/opt/gdrive-bridge):
 #   sh /opt/gdrive-bridge/install.sh [--host-label NAME] [--start] [--no-pull]
+# Without --host-label it asks for the server name (first run only).
 #
 # It creates .env and jobs.conf from the examples if they are missing, creates
 # the host folders, checks rclone.conf and the gdrive remote, pulls the pinned
@@ -42,8 +43,15 @@ ok "$(docker compose version | head -n 1)"
 
 # ---- .env ------------------------------------------------------------------
 if [ ! -f "$ENV_FILE" ]; then
-    label=${LABEL_ARG:-$(hostname -s)}
-    valid_label "$label" || die "'$label' is not a valid HOST_LABEL; pass --host-label NAME (letters, digits, . _ -)"
+    label=$LABEL_ARG
+    if [ -z "$label" ]; then
+        # The server name is chosen by a person, never guessed: it becomes the
+        # Drive folder and must stay the same for the life of the server.
+        [ -t 0 ] || die "pass the server name: sh install.sh --host-label NAME"
+        printf 'Server name (HOST_LABEL, e.g. server1; letters, digits, . _ -): '
+        read -r label
+    fi
+    valid_label "$label" || die "'$label' is not a valid HOST_LABEL; use letters, digits, . _ - (e.g. server1)"
     sed "s/^HOST_LABEL=.*/HOST_LABEL=$label/; s/^PUID=.*/PUID=$(id -u)/; s/^PGID=.*/PGID=$(id -g)/" \
         "$DEPLOY_DIR/.env.example" >"$ENV_FILE"
     chmod 600 "$ENV_FILE"
@@ -82,13 +90,12 @@ fi
 PUID=$(env_get PUID "$(id -u)")
 PGID=$(env_get PGID "$(id -g)")
 OUTBOX_DIR=$(env_get OUTBOX_DIR /srv/gdrive-outbox)
-OUTBOX_PROJECTS=$(env_get OUTBOX_PROJECTS odoo,pg,misc)
+OUTBOX_PROJECTS=$(env_get OUTBOX_PROJECTS misc)
 STATE_DIR=$(env_get STATE_DIR /srv/gdrive-bridge/state)
 LOG_DIR=$(env_get LOG_DIR /srv/gdrive-bridge/logs)
-PG_BACKUP_DIR=$(env_get PG_BACKUP_DIR /var/backups/postgres)
 MOUNT_DIR=$(env_get MOUNT_DIR /mnt/gdrive)
 RCLONE_CACHE_DIR=$(env_get RCLONE_CACHE_DIR /var/cache/rclone)
-RCLONE_CONFIG_DIR=$(env_get RCLONE_CONFIG_DIR /opt/rclone)
+RCLONE_CONFIG_DIR=$(env_get RCLONE_CONFIG_DIR /opt/gdrive-bridge/rclone)
 
 info "creating directories"
 # Outbox: owned by PUID:PGID, group-writable, setgid so new files keep the group.
@@ -106,23 +113,23 @@ $SUDO install -d -m 0755 -o "$PUID" -g "$PGID" "$STATE_DIR" "$LOG_DIR"
 ok "state $STATE_DIR, logs $LOG_DIR"
 $SUDO install -d -m 0755 "$RCLONE_CACHE_DIR" "$MOUNT_DIR"
 ok "cache $RCLONE_CACHE_DIR, mount point $MOUNT_DIR"
-if [ ! -d "$PG_BACKUP_DIR" ]; then
-    # postgres-backup-local runs as root and creates daily/ weekly/ ... itself.
-    $SUDO install -d -m 0755 "$PG_BACKUP_DIR"
-    ok "created $PG_BACKUP_DIR"
-else
-    ok "postgres backup dir $PG_BACKUP_DIR exists"
-fi
 
 # ---- rclone.conf -----------------------------------------------------------
 info "checking rclone config"
 CONF="$RCLONE_CONFIG_DIR/rclone.conf"
+OLD_CONF=/opt/rclone/rclone.conf
+$SUDO install -d -m 700 "$RCLONE_CONFIG_DIR"
+# v1.0 kept the token in /opt/rclone; move it into the deploy folder once.
+if ! $SUDO test -f "$CONF" && [ "$CONF" != "$OLD_CONF" ] && $SUDO test -f "$OLD_CONF"; then
+    $SUDO install -m 600 "$OLD_CONF" "$CONF"
+    ok "copied $OLD_CONF to $CONF"
+    warn "the old copy is still in /opt/rclone; when everything works, remove it: sudo rm -r /opt/rclone"
+fi
 if ! $SUDO test -f "$CONF"; then
-    $SUDO install -d -m 700 "$RCLONE_CONFIG_DIR"
     cat >&2 <<EOF
-$CONF not found. Copy it from a server that already works (see README,
-"rclone.conf copy"), e.g. from your PC:
-  ssh -p <ssh-port> <user>@<server1> "sudo cat /opt/rclone/rclone.conf" > rclone.conf
+$CONF not found. Copy it from a server that already works
+(docs/guide/06-new-server.md), e.g. from your PC:
+  ssh -p <ssh-port> <user>@<server1> "sudo cat $CONF" > rclone.conf
   scp -P <port> rclone.conf <user>@<this-server>:/tmp/rclone.conf && rm rclone.conf
 then on this server:
   sudo install -m 600 /tmp/rclone.conf $CONF && rm /tmp/rclone.conf

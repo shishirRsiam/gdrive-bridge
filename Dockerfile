@@ -1,4 +1,4 @@
-# gdrive-bridge: rclone + the uploader/mount/filestore scripts in one image.
+# gdrive-bridge: rclone + the uploader and mount scripts in one image.
 # Servers only need deploy/docker-compose.yml, .env, jobs.conf and rclone.conf.
 FROM rclone/rclone:1.68.2
 

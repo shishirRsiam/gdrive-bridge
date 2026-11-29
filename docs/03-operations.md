@@ -23,13 +23,14 @@ server-এ `make` থাকলে `make help` দিয়ে একই কা�
 status:   ok   (trigger: schedule, 8s)
 remote:   gdrive: ok
   [OK] move /outbox -> gdrive:servers/server1/uploads  files=3 bytes=52311 deleted=0
-  [OK] copy /pg-backups/daily -> gdrive:servers/server1/pg-backups/daily  files=0 bytes=0 deleted=1
+  [OK] path /etc/nginx -> gdrive:servers/server1/files/etc/nginx  files=0 bytes=0 deleted=0
 last success: 212s ago
 ```
 
-- `files`: এই run-এ কতগুলো ফাইল upload হলো। `copy` job-এ বেশিরভাগ run-এ `0`, কারণ dump দিনে একবারই আসে।
+- `files`: এই run-এ কতগুলো ফাইল upload হলো। `path` job-এ বেশিরভাগ সময় `0`, কারণ শুধু বদলানো ফাইল যায়।
+- `path` লাইনগুলো শুধু সেই run-এ দেখা যায় যেখানে scan হয়েছে (প্রতি `PATHS_INTERVAL` মিনিটে)।
 - `deleted`: retention-এ Drive থেকে কতগুলো মুছল।
-- `[SKIPPED]`: source folder এখনো নেই (যেমন প্রথম dump-এর আগে `daily/`)। এটা ভুল না।
+- `[SKIPPED]`: source folder বা path এখনো নেই। এটা ভুল না, তবে বানানটা দেখে নিন।
 - `[FAIL]`: নিচে `error:` লাইনে কারণ থাকে। [৫](#৫-সমস্যা-হলে) দেখুন।
 
 ## ২. নিয়মিত check
@@ -37,10 +38,10 @@ last success: 212s ago
 | কখন | কী দেখবেন | কীভাবে |
 |-----|-----------|--------|
 | প্রতি সপ্তাহ | uploader `healthy`, শেষ run `ok` | `sh scripts/status.sh` |
-| প্রতি সপ্তাহ | আজকের dump Drive-এ গেছে | `sh scripts/drive-ls.sh servers/<HOST_LABEL>/pg-backups/daily` |
-| প্রতি মাস | dump আসলে restore হয় | `sh scripts/restore-test.sh --into-db --cleanup` |
+| প্রতি সপ্তাহ | সবচেয়ে বেশি বদলানো folder-এ (যেমন database dump) আজকের ফাইল Drive-এ আছে | `sh scripts/drive-ls.sh servers/<HOST_LABEL>/files/<path> 1` |
+| প্রতি মাস | একটা ফাইল আসলে ফেরত আনা যায় | [05-disaster-recovery](05-disaster-recovery.md) বা [guide/08](guide/08-restore.md) |
 | প্রতি মাস | Drive-এ জায়গা আছে | `docker compose run --rm --no-deps uploader about gdrive:` |
-| প্রতি মাস | server-এর disk | `df -h /var/backups/postgres /srv` |
+| প্রতি মাস | server-এর disk | `df -h / /srv` |
 | নতুন version এলে | release notes দেখে upgrade | [৪](#৪-upgrade-ও-rollback) |
 
 webhook চালু থাকলে (`NOTIFY_WEBHOOK_URL`, [integration.md](04-integration.md)) সাপ্তাহিক check-এর
@@ -53,9 +54,14 @@ webhook চালু থাকলে (`NOTIFY_WEBHOOK_URL`, [integration.md](04-
 পুরো ধাপ: [other-projects.md](02-other-projects.md)। সংক্ষেপে:
 
 ```sh
-nano .env                 # OUTBOX_PROJECTS=odoo,pg,misc,newapp
+nano .env                 # OUTBOX_PROJECTS=misc,newapp
 sh install.sh             # folder বানায়, বাকি কিছু বদলায় না
 ```
+
+### server-এর কোনো folder বা ফাইলের ব্যাকআপ যোগ করা
+
+`jobs.conf`-এ এক লাইন: `path /etc/nginx`। বিস্তারিত: [01-configuration §২ক](01-configuration.md#ক-path-host-এর-ফাইল-বা-folder-এর-ব্যাকআপ),
+সহজ ভাষায়: [guide/03](guide/03-add-paths.md)।
 
 ### job যোগ করা বা retention বদলানো
 
@@ -116,7 +122,7 @@ docker compose logs --tail 100 uploader
 
 | error-এ লেখা | কী করবেন |
 |--------------|----------|
-| `invalid_grant`, `token expired`, `empty token` | আবার login: README [§১৩](../README.md#১৩-ssh-tunnel-দিয়ে-আবার-login)। তারপর নতুন `rclone.conf` বাকি server-এ কপি করুন |
+| `invalid_grant`, `token expired`, `empty token` | আবার login: [guide/07](guide/07-problems.md#google-এর-চাবি-বাতিল-invalid_grant-token-expired-empty-token)। তারপর নতুন `rclone.conf` বাকি server-এ কপি করুন |
 | `rateLimitExceeded`, `403` | কিছুক্ষণ পরে নিজেই ঠিক হয়। বারবার হলে নিজের client ID ব্যবহার করুন (README §৪), আর `RCLONE_EXTRA_FLAGS`-এ `--tpslimit 4` দিন |
 | `storageQuotaExceeded` | Drive ভরে গেছে: retention কমান, Drive-এর trash খালি করুন, বা storage কিনুন |
 | `remote 'x' is not defined` | `jobs.conf`-এ remote-এর নামে ভুল, অথবা `rclone.conf`-এ সেই remote নেই |
@@ -147,13 +153,24 @@ docker compose logs --tail 30 mount
 
 যে container mount ব্যবহার করে সেগুলো restart করুন।
 
-## ৬. `rclone.conf`-এর দেখভাল
+## ৬. `rclone.conf` আর নিরাপত্তা
 
-- mode সবসময় 600, owner root: `sudo stat -c '%a %U' /opt/rclone/rclone.conf`
+`rclone.conf` থাকে `/opt/gdrive-bridge/rclone/rclone.conf`-এ (পুরোনো v1.0 install-এ `/opt/rclone/`)।
+এতে Google-এর refresh token থাকে, এটা **পাসওয়ার্ডের মতোই গোপন**।
+
+- folder 700, ফাইল 600, owner root: `sudo stat -c '%a %U %n' /opt/gdrive-bridge/rclone /opt/gdrive-bridge/rclone/rclone.conf`।
+  `install.sh` mode দেখে, ভুল থাকলে ঠিক করে দেয়।
 - token নিজে নিজেই refresh হয় (প্রায় প্রতি ঘণ্টায়)। হাতে কিছু করতে হয় না।
-- কোনো server-এ আবার login করলে সেই নতুন `rclone.conf` বাকি server-এও দিন
-  (README [§৬](../README.md#৬-নতুন-server-যোগ-করা))। পুরোনো কপি সাধারণত চলতে থাকে, তবে একই রাখা ভালো।
-- ফাঁস হয়েছে মনে হলে: [README §১৫](../README.md#১৫-security)।
+- কখনো git, chat, email বা image-এ যাবে না। `.gitignore` আর `.dockerignore`-এ আছে, আর `make check-secrets`
+  (CI-তেও চলে) repo-তে এমন কিছু পেলে fail করে। `path` job কখনো `rclone.conf*` বা config folder upload করে না।
+- কোনো server-এ আবার login করলে নতুন `rclone.conf` বাকি server-এও কপি করুন ([guide/06](guide/06-new-server.md))।
+- ফাঁস হয়েছে মনে হলে: Google Account → Security → Third-party access থেকে app-টার access মুছে দিন। তাতে সব
+  server-এর access একসাথে বাতিল হয়। তারপর একবার login করে নতুন `rclone.conf` সব server-এ দিন। নিজের Client ID
+  থাকলে Cloud Console-এ client secret-ও rotate করুন।
+- `RCLONE_EXTRA_FLAGS`-এ secret দেবেন না, কারণ log-এ লেখা হয়। webhook URL log-এ লেখা হয় না।
+- scope `drive.file` রাখুন: rclone শুধু নিজের বানানো ফাইল ছুঁতে পারে, পুরো Drive না।
+- uploader container host-এর পুরো `/` **শুধু পড়তে** পারে (`path` job-এর জন্য), লিখতে পারে না। কোন
+  ফাইল Drive-এ যাবে, সেটা ঠিক হয় শুধু `jobs.conf`-এর `path` লাইন থেকে।
 
 ## ৭. একটা server সরিয়ে দেওয়া (decommission)
 
@@ -162,7 +179,7 @@ cd /opt/gdrive-bridge
 docker compose exec uploader touch /state/run-now    # outbox-এ যা আছে শেষবার পাঠাতে
 sleep 60 && sh scripts/status.sh                     # নিশ্চিত হোন সব ok
 docker compose --profile mount down
-sudo rm /opt/rclone/rclone.conf                      # এই server-এ token আর রাখবেন না
+sudo rm -r /opt/gdrive-bridge/rclone                 # এই server-এ token আর রাখবেন না
 ```
 
 Drive-এ `servers/<HOST_LABEL>/` থেকেই যায়। এখন আর কোনো retention সেটা মুছবে না। পুরোনো
@@ -180,12 +197,12 @@ docker compose run --rm --no-deps uploader purge gdrive:servers/<old-label>   # 
 gdrive:
 └── servers/
     ├── server1/
-    │   ├── uploads/
-    │   │   ├── odoo/      odoo-filestore-<db>-YYYYmmdd-HHMM.tar.gz   (90 দিন)
-    │   │   ├── misc/
-    │   │   └── <project>/
-    │   └── pg-backups/
-    │       └── daily/     <db>-YYYYmmdd.sql.gz                        (60 দিন)
+    │   ├── files/         path লাইনের কপি, host-এর ঠিকানা ধরে (মোছে না)
+    │   │   ├── etc/nginx/...
+    │   │   └── var/backups/mydb/...
+    │   └── uploads/       outbox থেকে move করা (90 দিন)
+    │       ├── misc/
+    │       └── <project>/
     └── server2/
         └── ...
 ```

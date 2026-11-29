@@ -4,7 +4,7 @@ SHELL := /bin/sh
 DC := docker compose
 
 .PHONY: help install up down logs status run-now login config mount-up mount-down \
-        ls restore-test cleanup-test-file update version
+        ls cleanup-test-file update version
 
 help:
 	@echo "install        check/create .env, jobs.conf, folders, rclone.conf, pull image"
@@ -16,7 +16,6 @@ help:
 	@echo "config         full interactive rclone config"
 	@echo "mount-up/down  optional FUSE mount at MOUNT_DIR"
 	@echo "ls [P=path]    list the remote"
-	@echo "restore-test   newest dump: download + gzip -t (ARGS='--into-db --cleanup')"
 	@echo "update V=v1.1  switch to another image version"
 
 install:
@@ -53,9 +52,6 @@ mount-down:
 
 ls:
 	sh scripts/drive-ls.sh $(P)
-
-restore-test:
-	sh scripts/restore-test.sh $(ARGS)
 
 cleanup-test-file:
 	sh scripts/cleanup-test-file.sh

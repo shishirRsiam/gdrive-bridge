@@ -5,6 +5,9 @@
 #   <mode> <path_in_container> <remote_path> [retention_days]
 #     move  upload, then delete the local file (outbox style)
 #     copy  upload, keep the local file
+#   path <host-path>
+#     back up a file or folder of the host (copy, keeps local files) to
+#     gdrive:servers/<HOST_LABEL>/files/<host-path>
 #
 # Usage:
 #   uploader.sh            run forever (the container's default)
@@ -36,8 +39,18 @@ NOTIFY_ON=${NOTIFY_ON:-failure}
 NOTIFY_AUTH_HEADER=${NOTIFY_AUTH_HEADER:-}
 NOTIFY_TIMEOUT=${NOTIFY_TIMEOUT:-15}
 # Name of this server. jobs.conf may use ${HOST_LABEL} in paths, e.g.
-# gdrive:servers/${HOST_LABEL}/pg-backups, so servers never overwrite each other.
+# gdrive:servers/${HOST_LABEL}/uploads, so servers never overwrite each other.
 HOST_LABEL=${HOST_LABEL:-}
+
+# "path" jobs: the host's / is mounted read-only at HOST_ROOT.
+HOST_ROOT=${HOST_ROOT:-/host}
+PATHS_REMOTE=${PATHS_REMOTE:-gdrive:}
+# Minutes between two "path" scans in scheduled runs (big folders are costly
+# to compare). startup, run-now and --once runs always scan.
+PATHS_INTERVAL=${PATHS_INTERVAL:-60}
+case "$PATHS_INTERVAL" in '' | *[!0-9]*) PATHS_INTERVAL=60 ;; esac
+# Host folder of rclone.conf: never uploaded by a path job.
+HOST_RCLONE_CONFIG_DIR=${HOST_RCLONE_CONFIG_DIR:-/opt/gdrive-bridge/rclone}
 
 LOCK_DIR="$STATE_DIR/.lock"
 RUN_NOW_FLAG="$STATE_DIR/run-now"
@@ -46,8 +59,8 @@ TMP=""
 
 # Flags added to every rclone call. JSON logs give us exact per-call stats;
 # fmtlog.awk turns them back into readable lines.
-# --skip-links: symlinks (like the *-latest.sql.gz links of postgres-backup-local)
-# are skipped quietly. We never use --copy-links.
+# --skip-links: symlinks are skipped quietly. We never use --copy-links (a link
+# would upload the same file twice, or something outside the source folder).
 # shellcheck disable=SC2086
 COMMON_FLAGS="--log-level $RCLONE_LOG_LEVEL --use-json-log --stats-one-line --stats-log-level NOTICE --skip-links $RCLONE_EXTRA_FLAGS"
 
@@ -236,7 +249,7 @@ run_job() {
 
     if [ "$_mode" = move ]; then
         # rclone never removes the root of a move, so moving each top-level
-        # folder on its own keeps the per-project folders (odoo/, pg/, ...)
+        # folder on its own keeps the per-project folders (misc/, <project>/, ...)
         # alive. Other containers bind-mount them; deleting one would leave
         # those containers writing into a removed directory.
         find "$_src" -mindepth 1 -maxdepth 1 -type d | sort >"$TMP/dirs"
@@ -260,6 +273,74 @@ run_job() {
         fi
         [ "$J_STATUS" = ok ] && { rc_job --allow-missing rmdirs "$_dst" --leave-root || true; }
     fi
+}
+
+# run_path_job <host-path>
+# Copies a host file or folder to $PATHS_REMOTE servers/<HOST_LABEL>/files/<path>.
+# Sets the same J_* variables as run_job, plus P_DST.
+run_path_job() {
+    _hp=$1
+    J_STATUS=ok J_FILES=0 J_BYTES=0 J_DELETED=0 J_ERR="" P_DST=""
+
+    # "/etc/nginx/" -> "/etc/nginx"
+    while [ "$_hp" != / ] && [ "${_hp%/}" != "$_hp" ]; do _hp=${_hp%/}; done
+    case "$_hp" in /*) ;; *)
+        J_STATUS=fail J_ERR="path must be a full path starting with /"; return ;;
+    esac
+    case "$_hp/" in */../* | */./*)
+        J_STATUS=fail J_ERR="path must not contain . or .. parts"; return ;;
+    esac
+    # Never the whole disk, kernel/virtual folders, docker's live data (copying
+    # running database files gives broken backups) or our own mount.
+    case "$_hp" in
+        / | /proc | /proc/* | /sys | /sys/* | /dev | /dev/* | /run | /run/* | \
+            /var/lib/docker | /var/lib/docker/* | "$HOST_ROOT" | "$HOST_ROOT"/*)
+            J_STATUS=fail J_ERR="path $_hp is not allowed (whole disk, system or docker folder)"; return ;;
+    esac
+    case "$_hp" in "$HOST_RCLONE_CONFIG_DIR" | "$HOST_RCLONE_CONFIG_DIR"/*)
+        J_STATUS=fail J_ERR="the rclone config folder is never uploaded"; return ;;
+    esac
+    if ! host_label_ok; then
+        J_STATUS=fail J_ERR="HOST_LABEL is empty or invalid ('$HOST_LABEL'): set it in .env"; return
+    fi
+    _rel=${_hp#/}
+    _base=$(join_remote "$PATHS_REMOTE" "servers/$HOST_LABEL/files")
+    P_DST=$(join_remote "$_base" "$_rel")
+    if [ -z "$(remote_type "$PATHS_REMOTE")" ]; then
+        J_STATUS=fail J_ERR="remote '${PATHS_REMOTE%%:*}' is not defined in rclone.conf"; return
+    fi
+
+    # rclone.conf (and the temp files rclone writes next to it) are never
+    # uploaded; the whole config folder is skipped when it is inside the path.
+    set -- --min-age "$MIN_AGE" --exclude 'rclone.conf*'
+    case "$HOST_RCLONE_CONFIG_DIR" in "$_hp"/*)
+        set -- "$@" --exclude "/${HOST_RCLONE_CONFIG_DIR#"$_hp"/}/**" ;;
+    esac
+    _ifs=$IFS
+    IFS=,
+    for _p in $UPLOAD_EXCLUDES; do
+        [ -n "$_p" ] && set -- "$@" --exclude "$_p"
+    done
+    IFS=$_ifs
+
+    _src="$HOST_ROOT$_hp"
+    if [ -d "$_src" ]; then
+        rc_job copy "$_src" "$P_DST" "$@" || true
+    elif [ -f "$_src" ]; then
+        # A single file goes into its parent folder on the remote.
+        case "$_rel" in */*) _dir=$(join_remote "$_base" "${_rel%/*}") ;; *) _dir=$_base ;; esac
+        rc_job copy "$_src" "$_dir" "$@" || true
+    else
+        J_STATUS=skipped J_ERR="$_hp does not exist on the host"
+    fi
+}
+
+# Appends one job object to $TMP/jobs.json (comma handling included).
+add_job_json() {
+    [ "$_n" -gt 1 ] && printf ',\n' >>"$TMP/jobs.json"
+    printf '    {"mode": "%s", "src": "%s", "dst": "%s", "retention_days": %s, "status": "%s", "files": %s, "bytes": %s, "deleted_remote": %s, "error": "%s"}' \
+        "$(json_esc "$1")" "$(json_esc "$2")" "$(json_esc "$3")" "$4" \
+        "$J_STATUS" "$J_FILES" "$J_BYTES" "$J_DELETED" "$(json_esc "$J_ERR")" >>"$TMP/jobs.json"
 }
 
 # -------------------------------------------------------------- one run ---
@@ -309,8 +390,14 @@ run_once() {
         fi
     fi
 
-    _overall=ok _n=0 _nfail=0
+    _overall=ok _n=0 _nfail=0 _npaths=0
     : >"$TMP/jobs.json"
+    # Path scans run on every non-scheduled run, otherwise every PATHS_INTERVAL minutes.
+    _paths_due=1
+    if [ "$_trigger" = schedule ] && [ -s "$STATE_DIR/paths_last_run" ]; then
+        _since=$(($(date +%s) - $(cat "$STATE_DIR/paths_last_run")))
+        [ "$_since" -lt $((PATHS_INTERVAL * 60)) ] && _paths_due=0
+    fi
     if [ ! -r "$JOBS_FILE" ]; then
         log "jobs file $JOBS_FILE not readable"
         _overall=fail
@@ -318,6 +405,20 @@ run_once() {
         # Read the jobs into a file first: job runs must not consume this loop's stdin.
         grep -v '^[[:space:]]*#' "$JOBS_FILE" | grep -v '^[[:space:]]*$' >"$TMP/jobs.list" || true
         while IFS= read -r _line; do
+            # "path <host-path>": the rest of the line is the path (spaces allowed).
+            case "$_line" in "path "* | "path	"*)
+                _npaths=$((_npaths + 1))
+                [ "$_paths_due" -eq 1 ] || continue
+                _hp=$(printf '%s\n' "$_line" | sed 's/^path[[:space:]]*//; s/[[:space:]]*$//')
+                _n=$((_n + 1))
+                log "job $_n: path $_hp"
+                run_path_job "$_hp"
+                [ "$J_STATUS" = fail ] && { _overall=fail; _nfail=$((_nfail + 1)); }
+                log "job $_n: $J_STATUS (files=$J_FILES bytes=$J_BYTES)${J_ERR:+ - $J_ERR}"
+                add_job_json path "$_hp" "$P_DST" null
+                continue
+                ;;
+            esac
             _label_err=""
             # shellcheck disable=SC2016  # the literal text ${HOST_LABEL}
             case "$_line" in *'${HOST_LABEL}'*)
@@ -345,11 +446,15 @@ run_once() {
             log "job $_n: $J_STATUS (files=$J_FILES bytes=$J_BYTES deleted=$J_DELETED)${J_ERR:+ - $J_ERR}"
             _retjson=null
             is_uint "${4:-}" && _retjson=$4
-            [ "$_n" -gt 1 ] && printf ',\n' >>"$TMP/jobs.json"
-            printf '    {"mode": "%s", "src": "%s", "dst": "%s", "retention_days": %s, "status": "%s", "files": %s, "bytes": %s, "deleted_remote": %s, "error": "%s"}' \
-                "$(json_esc "${1:-}")" "$(json_esc "${2:-}")" "$(json_esc "${3:-}")" "$_retjson" \
-                "$J_STATUS" "$J_FILES" "$J_BYTES" "$J_DELETED" "$(json_esc "$J_ERR")" >>"$TMP/jobs.json"
+            add_job_json "${1:-}" "${2:-}" "${3:-}" "$_retjson"
         done <"$TMP/jobs.list"
+        if [ "$_npaths" -gt 0 ]; then
+            if [ "$_paths_due" -eq 1 ]; then
+                date +%s >"$STATE_DIR/paths_last_run"
+            else
+                log "path jobs: next scan within ${PATHS_INTERVAL} min (PATHS_INTERVAL)"
+            fi
+        fi
     fi
     [ "$_hc_status" = fail ] && _overall=fail
 
@@ -362,6 +467,7 @@ run_once() {
         printf '  "duration_seconds": %s,\n  "status": "%s",\n' "$_dur" "$_overall"
         printf '  "remote_check": {"target": "%s", "status": "%s", "error": "%s"},\n' \
             "$(json_esc "$HEALTH_REMOTE")" "$_hc_status" "$(json_esc "$_hc_err")"
+        printf '  "paths_scanned": %s,\n' "$([ "$_npaths" -gt 0 ] && [ "$_paths_due" -eq 1 ] && echo true || echo false)"
         printf '  "jobs_total": %s,\n  "jobs_failed": %s,\n  "jobs": [\n' "$_n" "$_nfail"
         cat "$TMP/jobs.json"
         printf '\n  ]\n}\n'

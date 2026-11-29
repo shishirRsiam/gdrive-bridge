@@ -6,3 +6,4 @@ logs/
 *.tar.gz
 /deploy/jobs.conf
 /deploy/VERSION
+/deploy/rclone/
