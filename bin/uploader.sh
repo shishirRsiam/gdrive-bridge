@@ -400,19 +400,59 @@ human_bytes() {
     }'
 }
 
-# discord_send <text file>: posts the file's lines as one Discord message.
+# discord_send <text file>: posts the file as one Discord message.
 discord_send() {
-    _content=$(head -n 15 "$1" | while IFS= read -r _l || [ -n "$_l" ]; do
-        printf '%s\\n' "$(json_esc "$_l")"
-    done)
+    _content=$(tr -d '\000-\011\013-\037' <"$1" |
+        sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk '{ printf "%s\\n", $0 }')
     printf '{"username": "gdrive-bridge", "content": "%s"}' "$_content" >"$1.json"
     wget -q -T "$NOTIFY_TIMEOUT" -O /dev/null \
         -U "DiscordBot (https://github.com/shishirRsiam/gdrive-bridge, ${GDRIVE_BRIDGE_VERSION:-dev})" \
         --header 'Content-Type: application/json' --post-file "$1.json" "$DISCORD_WEBHOOK_URL"
 }
 
+# discord_when: "2026-11-30 01:30:46 UTC+06:00" (TZ from .env)
+discord_when() {
+    _z=$(date +%z)
+    printf '🕐 %s UTC%s:%s\n' "$(ts)" "${_z%??}" "${_z#???}"
+}
+
+# discord_log_block <first log line> <max bytes>
+# This run's log lines, shortened for Discord (a message holds 2000 characters):
+# date dropped (the header has it); rclone's common flags, excludes and
+# fixed flags and the rate-limiter line left out. Too long: rclone INFO/STATS
+# lines go first, then the oldest lines.
+discord_log_block() {
+    tail -n +"$1" "$LOG_FILE" 2>/dev/null |
+        grep -v 'Starting transaction limiter' |
+        sed -e 's/^[0-9-]* \([0-9:]*\) /\1 /' -e '/+ rclone /s/ --log-level .*//' \
+            -e '/+ rclone /s/ --exclude [^ ]*//g' \
+            -e '/+ rclone /s/ --\(delete-empty-src-dirs\|leave-root\|drive-use-trash=false\|drive-use-created-date\)//g' \
+            -e 's/ \[uploader\] / /' -e 's/ \[rclone\] /   /' -e "s/\`\`\`/'''/g" |
+        awk -v max="$2" '
+            {
+                line[NR] = $0; all += length($0) + 1
+                if ($0 !~ /^[0-9:]+   (INFO|STATS) /) { keep[NR] = 1; kept += length($0) + 1 }
+            }
+            END {
+                if (all <= max) { for (i = 1; i <= NR; i++) print line[i]; exit }
+                if (kept + 40 <= max) {
+                    print "(rclone INFO lines left out)"
+                    for (i = 1; i <= NR; i++) if (keep[i]) print line[i]
+                    exit
+                }
+                n = 0; used = 70
+                for (i = NR; i >= 1; i--) {
+                    if (!keep[i]) continue
+                    if (used + length(line[i]) + 1 > max) break
+                    used += length(line[i]) + 1; out[++n] = line[i]
+                }
+                print "(older lines cut, full log: docker compose logs uploader)"
+                for (i = n; i >= 1; i--) print out[i]
+            }'
+}
+
 # discord_notify <status> <previous status> <trigger>
-# Uses run_once's totals (_n _nfail _tfiles _tbytes _dur) and $TMP/failures.
+# Uses run_once's totals (_n _nfail _tfiles _tbytes _dur _logstart) and $TMP/failures.
 #   change   (default) startup, every failure that follows an ok run, and recovery
 #   failure  every failed run
 #   always   every run
@@ -425,18 +465,25 @@ discord_notify() {
         *) [ "$_st" != "$_pv" ] || [ "$_tr" = startup ] || return 0 ;;
     esac
     _who=${HOST_LABEL:-$(hostname)}
+    _msg="$TMP/discord.txt"
     if [ "$_st" = ok ]; then
         _head="✅ **$_who**: backup ok"
         [ -n "$_pv" ] && [ "$_pv" != ok ] && _head="✅ **$_who**: backup ok again"
         printf '%s (%s, %ss): %s jobs, %s files, %s\n' "$_head" "$_tr" "$_dur" \
-            "$_n" "$_tfiles" "$(human_bytes "$_tbytes")" >"$TMP/discord.txt"
+            "$_n" "$_tfiles" "$(human_bytes "$_tbytes")" >"$_msg"
     else
         printf '❌ **%s**: backup FAILED (%s, %ss): %s of %s jobs failed\n' \
-            "$_who" "$_tr" "$_dur" "$_nfail" "$_n" >"$TMP/discord.txt"
-        head -n 10 "$TMP/failures" >>"$TMP/discord.txt" 2>/dev/null || true
-        echo "details: cd /opt/gdrive-bridge && sh scripts/status.sh" >>"$TMP/discord.txt"
+            "$_who" "$_tr" "$_dur" "$_nfail" "$_n" >"$_msg"
+        head -n 3 "$TMP/failures" 2>/dev/null | cut -c1-160 >>"$_msg" || true
     fi
-    if discord_send "$TMP/discord.txt"; then
+    discord_when >>"$_msg"
+    _left=$((1850 - $(wc -c <"$_msg")))
+    {
+        echo '```'
+        discord_log_block "$_logstart" "$_left"
+        echo '```'
+    } >>"$_msg"
+    if discord_send "$_msg"; then
         log "discord: sent (status=$_st)"
     else
         log "discord: POST failed (status=$_st)"
@@ -449,8 +496,14 @@ notify_test() {
     TMP=$(mktemp -d)
     if [ -n "$DISCORD_WEBHOOK_URL" ]; then
         _any=1
-        printf '🔔 **%s**: gdrive-bridge %s test message. Notifications work.\n' \
-            "${HOST_LABEL:-$(hostname)}" "${GDRIVE_BRIDGE_VERSION:-dev}" >"$TMP/discord.txt"
+        {
+            printf '🔔 **%s**: gdrive-bridge %s test message. Notifications work.\n' \
+                "${HOST_LABEL:-$(hostname)}" "${GDRIVE_BRIDGE_VERSION:-dev}"
+            discord_when
+            echo '```'
+            echo "$(date +%H:%M:%S) every message shows its run's log in a block like this"
+            echo '```'
+        } >"$TMP/discord.txt"
         if discord_send "$TMP/discord.txt"; then echo "discord: sent"; else
             echo "discord: FAILED (check DISCORD_WEBHOOK_URL in .env)"; _rc=1
         fi
@@ -481,6 +534,8 @@ run_once() {
     TMP=$(mktemp -d)
     _started=$(iso_now)
     _t0=$(date +%s)
+    # Where this run's lines start in the log file (for the Discord message).
+    _logstart=$(($(wc -l <"$LOG_FILE" 2>/dev/null || echo 0) + 1))
     log "run started (trigger: $_trigger)"
 
     # rclone listremotes never prints secrets, only "name: type".
@@ -601,8 +656,9 @@ run_once() {
     [ "$_overall" = ok ] && date +%s >"$STATE_DIR/last_success"
 
     log "run finished: $_overall ($_n jobs, $_nfail failed, ${_dur}s)"
-    notify "$_overall" "$_prev"
+    # Discord first: its log block then ends with the "run finished" line.
     discord_notify "$_overall" "$_prev" "$_trigger"
+    notify "$_overall" "$_prev"
     cleanup_tmp
     release_lock
     [ "$_overall" = ok ]

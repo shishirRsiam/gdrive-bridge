@@ -36,7 +36,7 @@ docker compose exec uploader touch /state/run-now     # jobs.conf বদলা�
 | Variable | Default | মানে |
 |----------|---------|------|
 | `HOST_LABEL` | (নেই, দিতেই হবে) | server-এর অনন্য নাম, যেমন `server1`। `install.sh` প্রথমবার জিজ্ঞেস করে (বা `--host-label`)। Drive-এ `gdrive:servers/<HOST_LABEL>/` হয়, `last_run.json`-এর `host` হয়। শুধু অক্ষর, সংখ্যা, `.` `_` `-`। `CHANGE_ME` বা খালি থাকলে compose চালু হয় না। **চালু হওয়ার পরে বদলাবেন না।** বদলালে নতুন folder-এ upload শুরু হবে |
-| `GDRIVE_BRIDGE_IMAGE` | (নেই, দিতেই হবে) | image আর তার version, যেমন `ghcr.io/shishirrsiam/gdrive-bridge:v1.2`। `:latest` দেবেন না |
+| `GDRIVE_BRIDGE_IMAGE` | (নেই, দিতেই হবে) | image আর তার version, যেমন `ghcr.io/shishirrsiam/gdrive-bridge:v1.3`। `:latest` দেবেন না |
 
 ### Host path
 

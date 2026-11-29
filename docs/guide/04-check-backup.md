@@ -136,6 +136,9 @@ docker compose exec uploader /bin/sh /app/entrypoint.sh notify-test
 - কোনো সমস্যা হলে: ❌ `backup FAILED`, সাথে কোন কাজে কী সমস্যা
 - সমস্যা ঠিক হলে: ✅ `backup ok again`
 
+প্রতিটা মেসেজে 🕐 সময় (বাংলাদেশের সময়, `UTC+06:00`) আর ওই রানের log একটা কালো বক্সে থাকে। কোথায় কী
+সমস্যা হলো, সেটা server-এ না ঢুকেই সেখানে দেখা যায়।
+
 প্রতিবার সফল হলেও মেসেজ চাইলে `.env`-এ `DISCORD_NOTIFY_ON=always` দিন। তবে তখন প্রতি ৫ মিনিটে একটা
 মেসেজ আসবে।
 

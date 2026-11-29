@@ -333,6 +333,11 @@ check "webhook used POST" hook_has '^POST /backup-status'
 check "discord message sent at startup" hook_has '^POST /discord'
 check "discord message is readable text" hook_has '"content": "✅ \*\*testhost\*\*: backup ok (startup, '
 check "discord request has a User-Agent" hook_has '^User-Agent: DiscordBot'
+check "discord message has the time with its UTC offset" hook_has '🕐 [0-9-]* [0-9:]* UTC+06:00'
+check "discord message has a code block" hook_has 'UTC+06:00\\n```\\n'
+check "discord log block has the run's lines" hook_has '\\n[0-9:]* run started (trigger: startup)\\n'
+check "discord log block drops rclone common flags" sh -c "! cat '$T'/hook/request.*.txt | grep '\"content\"' | grep -q -- '--use-json-log'"
+check "discord log ends with the run summary" hook_has 'run finished: ok ([0-9]* jobs, 0 failed, [0-9]*s)\\n```'
 check "discord: no message for an ok run after an ok run (change)" [ "$(cat "$T"/hook/request.*.txt | grep -c '^POST /discord')" -eq 1 ]
 compose exec -T uploader /bin/sh /app/entrypoint.sh notify-test >"$T/notify.out" 2>&1 || true
 check "notify-test sends to discord" grep -q '^discord: sent' "$T/notify.out"

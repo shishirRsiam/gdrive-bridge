@@ -49,7 +49,7 @@ server-এ                               Google Drive-এ
 
 ```sh
 sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/gdrive-bridge
-docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.2 export
+docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.3 export
 sh /opt/gdrive-bridge/install.sh --host-label <server-এর-নাম>
 cd /opt/gdrive-bridge && nano jobs.conf          # path /etc/nginx ...
 docker compose up -d && sh scripts/status.sh
@@ -67,7 +67,7 @@ docker compose up -d && sh scripts/status.sh
 | log | `docker compose logs -f uploader` |
 | Drive-এ কী আছে | `sh scripts/drive-ls.sh servers/<নাম> 2` |
 | Discord-এ test মেসেজ | `docker compose exec uploader /bin/sh /app/entrypoint.sh notify-test` |
-| নতুন version | `sh scripts/update.sh v1.2` |
+| নতুন version | `sh scripts/update.sh v1.3` |
 
 ## নিরাপত্তা
 
@@ -82,7 +82,7 @@ docker compose up -d && sh scripts/status.sh
 ```sh
 make lint            # check-secrets + shellcheck + compose config
 make test            # image build করে end-to-end test (Google লাগে না)
-make release V=v1.2  # tag push → GitHub Actions: test, তারপর ghcr.io-তে image
+make release V=v1.3  # tag push → GitHub Actions: test, তারপর ghcr.io-তে image
 ```
 
 repo-র গঠন, নিয়ম আর test: [docs/07-development.md](docs/07-development.md)।

@@ -17,7 +17,7 @@ help:
 	@echo "config         full interactive rclone config"
 	@echo "mount-up/down  optional FUSE mount at MOUNT_DIR"
 	@echo "ls [P=path]    list the remote"
-	@echo "update V=v1.2  switch to another image version"
+	@echo "update V=v1.3  switch to another image version"
 
 install:
 	sh install.sh

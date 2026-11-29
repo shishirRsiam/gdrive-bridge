@@ -150,7 +150,7 @@ listener চালান:
 cd /opt/gdrive-bridge
 NET=$(docker compose ps -q uploader | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')
 # একটা terminal-এ (একটা request নিয়ে বন্ধ হয়)
-docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.2 \
+docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.3 \
   -c 'printf "HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n" | nc -l -p 8080'
 ```
 
@@ -169,15 +169,32 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 DISCORD_NOTIFY_ON=change          # change | failure | always
 ```
 
-মেসেজ দেখতে এমন:
+প্রতিটা মেসেজে থাকে:
+1. এক লাইনের সারাংশ (✅ বা ❌, server, trigger, সময়, কত ফাইল)
+2. fail হলে কোন job-এ কী error (সর্বোচ্চ ৩টা)
+3. 🕐 কখন, `.env`-এর `TZ` অনুযায়ী, UTC offset সহ
+4. ওই run-এর log, একটা code block-এ (Discord-এ monospace দেখায়)
 
-```
-✅ server1: backup ok (startup, 7s): 2 jobs, 3 files, 51.1 KB
-❌ server1: backup FAILED (schedule, 9s): 1 of 2 jobs failed
+````text
+❌ **server1**: backup FAILED (schedule, 9s): 1 of 2 jobs failed
 • path /var/backups/mydb: couldn't list files: googleapi: Error 403: Rate Limit Exceeded
-details: cd /opt/gdrive-bridge && sh scripts/status.sh
-✅ server1: backup ok again (schedule, 6s): 2 jobs, 1 files, 12.0 KB
+🕐 2026-11-30 03:00:09 UTC+06:00
 ```
+03:00:01 run started (trigger: schedule)
+03:00:02 remote check: ok (1s)
+03:00:02 job 1: move /outbox gdrive:servers/server1/uploads 90
+03:00:02 + rclone mkdir gdrive:servers/server1/uploads
+...
+03:00:09 run finished: fail (2 jobs, 1 failed, 9s)
+```
+````
+
+log block ছোট রাখা হয়, কারণ Discord-এ একটা মেসেজে সর্বোচ্চ ২০০০ অক্ষর ধরে:
+- তারিখ বাদ (উপরে আছে), শুধু সময়
+- rclone-এর সব call-এ একই থাকা flag (`--log-level ...`, `--exclude ...`) আর
+  "Starting transaction limiter" লাইন বাদ
+- তারপরও লম্বা হলে প্রথমে rclone-এর `INFO`/`STATS` লাইন বাদ যায় (error আর warning থাকে), তারপর
+  পুরোনো লাইন। পুরো log: `docker compose logs uploader`।
 
 | `DISCORD_NOTIFY_ON` | কখন |
 |---------------------|-----|
