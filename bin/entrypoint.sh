@@ -7,7 +7,7 @@
 #   healthcheck         uploader healthcheck
 #   notify-test         send a test message to Discord / the webhook
 #   token               create rclone.conf on your own computer (browser login),
-#                       see docs/guide/09-token-on-your-computer.md
+#                       see docs/guide/02-token-on-your-computer.md
 #   export [DIR]        copy the deploy files (compose, .env.example, jobs.conf.example,
 #                       install.sh, scripts, examples) to DIR (default /out).
 #                       Never touches an existing .env or jobs.conf.

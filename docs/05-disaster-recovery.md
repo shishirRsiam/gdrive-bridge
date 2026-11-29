@@ -1,6 +1,6 @@
 # Disaster recovery: Drive থেকে ফেরত আনা
 
-> সহজ ভাষার সংস্করণ: [guide/08](guide/08-restore.md)। এই পাতাটা command সহ technical সংস্করণ।
+> সহজ ভাষার সংস্করণ: [guide/09](guide/09-restore.md)। এই পাতাটা command সহ technical সংস্করণ।
 
 ## Drive-এ কী কোথায় থাকে
 
@@ -71,7 +71,7 @@ database backup container dump বানায়, gdrive-bridge সেই dump-
 ## ৩. পুরো server আবার বানানো
 
 1. নতুন server-এ Docker।
-2. `rclone.conf` কপি ([guide/06 ধাপ ১](guide/06-new-server.md#ধাপ-১-google-এর-চাবির-ফাইল-কপি-করা))।
+2. `rclone.conf` কপি ([guide/07 ধাপ ১](guide/07-new-server.md#ধাপ-১-চাবির-ফাইল-হাতে-রাখা))।
    **একই Client ID**-র ফাইল লাগবে, নইলে `drive.file` scope-এর কারণে পুরোনো ফাইল দেখা যাবে না।
 3. install, **পুরোনো label দিয়ে**, কিন্তু এখনই চালু না:
 
@@ -90,4 +90,4 @@ database backup container dump বানায়, gdrive-bridge সেই dump-
 ## ৪. অনুশীলন
 
 বছরে অন্তত একবার একটা test server-এ ৩ পুরোটা করুন, আর সময় লিখে রাখুন। মাসে একবার ১ দিয়ে একটা
-ফাইল নামিয়ে মিলিয়ে দেখুন ([guide/04](guide/04-check-backup.md#খ-প্রতি-মাসে-একটা-ফাইল-ফেরত-এনে-দেখা))।
+ফাইল নামিয়ে মিলিয়ে দেখুন ([guide/05](guide/05-check-backup.md#খ-প্রতি-মাসে-একটা-ফাইল-ফেরত-এনে-দেখা))।

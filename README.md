@@ -45,19 +45,35 @@ server-এ                               Google Drive-এ
 
 পুরো ক্রম আর সব ডকুমেন্টের তালিকা: **[docs/README.md](docs/README.md)**।
 
-সংক্ষেপে, নতুন server-এ:
+সংক্ষেপে:
+
+**১. একবারই, browser-এ:** Google Cloud-এ নিজের Client ID বানান ([guide/01](docs/guide/01-google-client-id.md))।
+
+**২. একবারই, নিজের কম্পিউটারে** (Docker লাগবে): Google login করে চাবি `rclone.conf` বানান
+([guide/02](docs/guide/02-token-on-your-computer.md)):
 
 ```sh
+mkdir -p ~/gdrive-token && cd ~/gdrive-token
+docker run --rm -it -p 127.0.0.1:53682:53683 -v "${PWD}:/config/rclone" ghcr.io/shishirrsiam/gdrive-bridge:v1.5 token
+```
+
+**৩. প্রতিটা server-এ** ([guide/03](docs/guide/03-server-setup.md)):
+
+```sh
+# নিজের কম্পিউটার থেকে: চাবি পাঠানো
+scp -P <ssh-port> ~/gdrive-token/rclone.conf <user>@<server-ip>:/tmp/rclone.conf
+
+# server-এ
 sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/gdrive-bridge
-docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.4 export
+docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.5 export
+sudo install -d -m 700 /opt/gdrive-bridge/rclone
+sudo install -m 600 /tmp/rclone.conf /opt/gdrive-bridge/rclone/rclone.conf && rm /tmp/rclone.conf
 sh /opt/gdrive-bridge/install.sh --host-label <server-এর-নাম>
 cd /opt/gdrive-bridge && nano jobs.conf          # path /etc/nginx ...
 docker compose up -d && sh scripts/status.sh
 ```
 
-`rclone.conf` (Google-এর চাবি) আগে থেকে না থাকলে `install.sh` বলে দেয় কোথা থেকে কীভাবে আনতে হবে
-([guide/06](docs/guide/06-new-server.md))। নতুন চাবি সবচেয়ে সহজে বানানো যায় নিজের কম্পিউটারে, Docker
-দিয়ে এক command-এ, তারপর server-এ কপি ([guide/09](docs/guide/09-token-on-your-computer.md))।
+একই চাবি সব server-এ চলে। নতুন server-এ শুধু ৩ করতে হয় ([guide/07](docs/guide/07-new-server.md))।
 
 ## রোজকার command (`/opt/gdrive-bridge`-এ)
 
@@ -68,7 +84,7 @@ docker compose up -d && sh scripts/status.sh
 | log | `docker compose logs -f uploader` |
 | Drive-এ কী আছে | `sh scripts/drive-ls.sh servers/<নাম> 2` |
 | Discord-এ test মেসেজ | `docker compose exec uploader /bin/sh /app/entrypoint.sh notify-test` |
-| নতুন version | `sh scripts/update.sh v1.4` |
+| নতুন version | `sh scripts/update.sh v1.5` |
 
 ## নিরাপত্তা
 
@@ -83,7 +99,7 @@ docker compose up -d && sh scripts/status.sh
 ```sh
 make lint            # check-secrets + shellcheck + compose config
 make test            # image build করে end-to-end test (Google লাগে না)
-make release V=v1.4  # tag push → GitHub Actions: test, তারপর ghcr.io-তে image
+make release V=v1.5  # tag push → GitHub Actions: test, তারপর ghcr.io-তে image
 ```
 
 repo-র গঠন, নিয়ম আর test: [docs/07-development.md](docs/07-development.md)।

@@ -8,18 +8,18 @@
 
 ## কোনটার পর কোনটা করবেন
 
-| ধাপ | কাজ | গাইড |
-|-----|-----|------|
-| **০** | আগে পড়ুন: এটা কী, শব্দের মানে, command কীভাবে চালাবেন, তথ্যের খাতা | [guide/00-shuru](guide/00-shuru.md) |
-| **১** | server-এ বসানো আর চালু করা (setup-এর সময় server-এর নাম দিতে হয়) | [guide/01-server-setup](guide/01-server-setup.md) |
-| **২** | Google-এর নিজস্ব চাবি (Client ID), আসল ব্যাকআপের আগে একবার | [guide/02-google-client-id](guide/02-google-client-id.md) |
-| **৩** | কোন ফাইল আর folder-এর ব্যাকআপ হবে, তার তালিকা (`path` লাইন) | [guide/03-add-paths](guide/03-add-paths.md) |
-| **৪** | ব্যাকআপ ঠিক আছে কি না দেখা: সাপ্তাহিক আর মাসিক | [guide/04-check-backup](guide/04-check-backup.md) |
-| **৫** | (দরকার হলে) অন্য app থেকে ফাইল পাঠানো (outbox) | [guide/05-other-app](guide/05-other-app.md) |
-| **৬** | (দরকার হলে) নতুন server যোগ করা | [guide/06-new-server](guide/06-new-server.md) |
-| **৭** | সমস্যা হলে কী করবেন | [guide/07-problems](guide/07-problems.md) |
-| **৮** | Drive থেকে ফাইল ফেরত আনা | [guide/08-restore](guide/08-restore.md) |
-| **৯** | (সহজ উপায়) নিজের কম্পিউটারে Google login করে চাবি বানানো, তারপর server-এ কপি। ২-এর চ আর চাবি বাতিল হলে এর বদলে | [guide/09-token-on-your-computer](guide/09-token-on-your-computer.md) |
+| ধাপ | কোথায় | কাজ | গাইড |
+|-----|-------|-----|------|
+| **০** | | আগে পড়ুন: এটা কী, পুরো কাজ এক নজরে, শব্দের মানে, command কীভাবে চালাবেন, তথ্যের খাতা | [guide/00-shuru](guide/00-shuru.md) |
+| **১** | browser, **একবারই** | Google-এ নিজের Client ID বানানো | [guide/01-google-client-id](guide/01-google-client-id.md) |
+| **২** | নিজের কম্পিউটার, **একবারই** | Docker দিয়ে Google login করে Drive-এর চাবি (`rclone.conf`) বানানো | [guide/02-token-on-your-computer](guide/02-token-on-your-computer.md) |
+| **৩** | প্রতিটা server | server-এ বসানো আর চালু করা: চাবি পাঠানো, server-এর নাম দেওয়া | [guide/03-server-setup](guide/03-server-setup.md) |
+| **৪** | প্রতিটা server | কোন ফাইল আর folder-এর ব্যাকআপ হবে, তার তালিকা (`path` লাইন) | [guide/04-add-paths](guide/04-add-paths.md) |
+| **৫** | নিয়মিত | ব্যাকআপ ঠিক আছে কি না দেখা, আর Discord-এ খবর পাওয়া | [guide/05-check-backup](guide/05-check-backup.md) |
+| **৬** | দরকার হলে | অন্য app থেকে ফাইল পাঠানো (outbox) | [guide/06-other-app](guide/06-other-app.md) |
+| **৭** | দরকার হলে | নতুন server যোগ করা (একই চাবি) | [guide/07-new-server](guide/07-new-server.md) |
+| **৮** | দরকার হলে | সমস্যা হলে কী করবেন, চাবি বাতিল হলে নতুন চাবি | [guide/08-problems](guide/08-problems.md) |
+| **৯** | দরকার হলে | Drive থেকে ফাইল ফেরত আনা | [guide/09-restore](guide/09-restore.md) |
 
 ## রেফারেন্স
 

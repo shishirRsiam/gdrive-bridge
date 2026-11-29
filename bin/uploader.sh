@@ -560,7 +560,7 @@ run_once() {
             # rclone waits quietly when Google rate limits it. That is common with
             # rclone's shared client ID; an own client ID fixes it.
             log "remote check: ok but slow (${_hc_secs}s), Google is probably rate limiting." \
-                "Use your own client ID: docs/guide/02-google-client-id.md"
+                "Use your own client ID: docs/guide/01-google-client-id.md"
         else
             log "remote check: ok (${_hc_secs}s)"
         fi

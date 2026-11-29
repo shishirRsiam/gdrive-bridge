@@ -1,4 +1,4 @@
-# ৭. সমস্যা হলে কী করবেন
+# ৮. সমস্যা হলে কী করবেন
 
 প্রথমে সবসময় এটা চালান, তারপর নিচের তালিকায় লক্ষণটা খুঁজুন:
 
@@ -17,20 +17,29 @@ sh scripts/status.sh
 **মানে:** Google আর ঢুকতে দিচ্ছে না। সাধারণত ঘটে যদি:
 - Google account-এর password বদলানো হয়ে থাকে,
 - Google account থেকে app-এর অনুমতি সরানো হয়ে থাকে, অথবা
-- নিজের Client ID "Testing" অবস্থায় থাকে (৭ দিনে বাতিল হয়: [02-এর ঘ](02-google-client-id.md#ঘ-অনুমতির-পাতা-বানানো-oauth-consent-screen) দেখুন)।
+- নিজের Client ID "Testing" অবস্থায় থাকে (৭ দিনে বাতিল হয়: [01-এর গ](01-google-client-id.md#গ-অনুমতির-পাতা-বানানো-oauth-consent-screen) দেখুন)।
 
-**সমাধান: আবার login।** সবচেয়ে সহজ: নিজের কম্পিউটারে নতুন চাবি বানিয়ে সব server-এ কপি করা,
-[09](09-token-on-your-computer.md)। **একই Client ID** দিন, তাহলে পুরোনো ব্যাকআপও দেখা যাবে।
+**সমাধান: নতুন চাবি বানিয়ে server-এ দেওয়া।**
 
-অথবা server-এ সরাসরি, [02-এর চ ধাপের](02-google-client-id.md#চ-server-কে-নতুন-চাবি-দেওয়া) মতো দুটো জানালা দিয়ে:
+1. নিজের কম্পিউটারে নতুন চাবি বানান: [02-এর ধাপ ২](02-token-on-your-computer.md#ধাপ-২-login-করে-চাবি-বানানো)।
+   **আগের Client ID-ই দিন**, তাহলে Drive-এর পুরোনো ব্যাকআপও দেখা যাবে।
+2. প্রতিটা server-এ পাঠান: [02-এর "চালু server-এ চাবি বদলানো"](02-token-on-your-computer.md#পরে-দরকার-হলে-চালু-server-এ-চাবি-বদলানো),
+   অংশ গ। সব server-এ একই চাবি চলে, তাই একবার বানালেই হয়।
 
-জানালা ১ (নিজের কম্পিউটার থেকে, খোলা রাখুন):
+এক মিনিট পরে প্রতিটা server-এ `sh scripts/status.sh` → ✅ `status: ok`।
+
+<details>
+<summary><b>বিকল্প: নিজের কম্পিউটারে Docker না থাকলে, server-এ সরাসরি login</b></summary>
+
+দুটো terminal জানালা লাগবে, দুটোই নিজের কম্পিউটারে খুলবেন।
+
+জানালা ১: একটা "সুড়ঙ্গ" খোলা, আর **খোলা রেখে দেওয়া**। Google login শেষে browser এটা দিয়ে server-এর সাথে কথা বলে:
 
 ```sh
 ssh -p <ssh-port> -L 53682:127.0.0.1:53682 <user>@<server-ip>
 ```
 
-জানালা ২ (server-এ):
+জানালা ২: আবার server-এ ঢুকে (`ssh -p <ssh-port> <user>@<server-ip>`):
 
 ```sh
 cd /opt/gdrive-bridge
@@ -48,26 +57,27 @@ docker compose restart uploader
 docker compose exec uploader touch /state/run-now
 ```
 
-এক মিনিট পরে `sh scripts/status.sh` → ✅ `status: ok`।
-
-**একাধিক server থাকলে:** নতুন চাবির ফাইলটা বাকি server-গুলোতেও কপি করুন ([06-এর ধাপ ১](06-new-server.md#ধাপ-১-google-এর-চাবির-ফাইল-কপি-করা))।
+এক মিনিট পরে `sh scripts/status.sh` → ✅ `status: ok`। একাধিক server থাকলে নতুন চাবির ফাইলটা বাকিগুলোতেও
+কপি করুন ([07-এর ধাপ ১](07-new-server.md#ধাপ-১-চাবির-ফাইল-হাতে-রাখা), তারপর
+[02-এর অংশ গ](02-token-on-your-computer.md#পরে-দরকার-হলে-চালু-server-এ-চাবি-বদলানো))।
+</details>
 
 ---
 
 ## "অনেক বেশি অনুরোধ" (`rateLimitExceeded`, `403`)
 
 **মানে:** Google কিছুক্ষণের জন্য থামতে বলছে। **সমাধান:** কিছু করতে হবে না, পরের run-এ নিজেই ঠিক হয়ে যায়।
-প্রতিদিন হলে নিজের Client ID বানান ([02](02-google-client-id.md))।
+প্রতিদিন হলে নিজের Client ID বানান ([01](01-google-client-id.md))।
 
 log-এ `remote check: ok but slow (40s)` দেখালেও একই কারণ: Google থামতে বলছে, rclone চুপচাপ অপেক্ষা করছে।
 rclone-এর সাধারণ Client ID সারা পৃথিবীর অনেকে একসাথে ব্যবহার করে, তাই এটা প্রায়ই হয়। নিজের Client ID
-বানালে ঠিক হয় ([02](02-google-client-id.md))।
+বানালে ঠিক হয় ([01](01-google-client-id.md))।
 
 ---
 
 ## "Drive ভরে গেছে" (`storageQuotaExceeded`)
 
-**মানে:** Google Drive-এ আর জায়গা নেই। **সমাধান:** [04-এর গ](04-check-backup.md#গ-প্রতি-মাসে-জায়গা-আছে-কি-না) দেখুন।
+**মানে:** Google Drive-এ আর জায়গা নেই। **সমাধান:** [05-এর গ](05-check-backup.md#গ-প্রতি-মাসে-জায়গা-আছে-কি-না) দেখুন।
 Drive-এর **Trash**-ও খালি করুন: <https://drive.google.com/drive/trash> → **Empty trash**।
 
 ---
@@ -91,7 +101,7 @@ docker compose up -d
 
 ## "path ... is not allowed"
 
-**মানে:** [03](03-add-paths.md)-এ এমন ঠিকানা দিয়েছেন যেটা দেওয়া যায় না (`/`, `/proc`, `/sys`, `/dev`, `/run`,
+**মানে:** [04](04-add-paths.md)-এ এমন ঠিকানা দিয়েছেন যেটা দেওয়া যায় না (`/`, `/proc`, `/sys`, `/dev`, `/run`,
 `/var/lib/docker`)। `nano jobs.conf` দিয়ে লাইনটা মুছে দিন বা আরো ভেতরের folder দিন।
 
 ## `[SKIPPED] path ...` ("does not exist on the host")
@@ -130,7 +140,7 @@ docker compose up -d
 
 ## `unauthorized` / `denied` (image নামানোর সময়)
 
-[01-এর ধাপ ২](01-server-setup.md#ধাপ-২-প্রোগ্রামের-ফাইলগুলো-নামানো) দেখুন।
+[03-এর ধাপ ২](03-server-setup.md#ধাপ-২-প্রোগ্রামের-ফাইলগুলো-নামানো-server-এ) দেখুন।
 
 ---
 

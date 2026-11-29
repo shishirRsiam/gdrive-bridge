@@ -29,7 +29,7 @@ cleanup() {
 }
 
 grep -q " $DIR " /proc/mounts ||
-    die "no folder mounted. Add -v \"\${PWD}:/config/rclone\" to docker run (see docs/guide/09-token-on-your-computer.md)"
+    die "no folder mounted. Add -v \"\${PWD}:/config/rclone\" to docker run (see docs/guide/02-token-on-your-computer.md)"
 [ -t 0 ] || die "this asks questions: add -it to docker run"
 [ ! -e "$CONF" ] ||
     die "this folder already has an rclone.conf. Use a new empty folder, or move that file away first"
@@ -38,7 +38,7 @@ trap 'exit 130' INT TERM
 
 echo "gdrive-bridge ${GDRIVE_BRIDGE_VERSION:-dev}: Google Drive login on this computer"
 echo
-echo "Your own Client ID and Client secret (docs/guide/02-google-client-id.md, part ঙ)."
+echo "Your own Client ID and Client secret (docs/guide/01-google-client-id.md, part ঘ)."
 echo "Leave both empty to use rclone's shared client ID (often slow, not recommended)."
 printf 'client_id: '
 read -r CID
@@ -83,5 +83,5 @@ else
     die "rclone.conf was saved, but listing the Drive failed (see above)"
 fi
 echo
-echo "Next: copy rclone.conf to every server, then delete it here"
-echo "(docs/guide/09-token-on-your-computer.md, step 3)."
+echo "Keep this file for now. Next: set up each server and copy rclone.conf there"
+echo "(docs/guide/03-server-setup.md, step 3). Delete it here when all servers are done."

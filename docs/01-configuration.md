@@ -36,7 +36,7 @@ docker compose exec uploader touch /state/run-now     # jobs.conf বদলা�
 | Variable | Default | মানে |
 |----------|---------|------|
 | `HOST_LABEL` | (নেই, দিতেই হবে) | server-এর অনন্য নাম, যেমন `server1`। `install.sh` প্রথমবার জিজ্ঞেস করে (বা `--host-label`)। Drive-এ `gdrive:servers/<HOST_LABEL>/` হয়, `last_run.json`-এর `host` হয়। শুধু অক্ষর, সংখ্যা, `.` `_` `-`। `CHANGE_ME` বা খালি থাকলে compose চালু হয় না। **চালু হওয়ার পরে বদলাবেন না।** বদলালে নতুন folder-এ upload শুরু হবে |
-| `GDRIVE_BRIDGE_IMAGE` | (নেই, দিতেই হবে) | image আর তার version, যেমন `ghcr.io/shishirrsiam/gdrive-bridge:v1.4`। `:latest` দেবেন না |
+| `GDRIVE_BRIDGE_IMAGE` | (নেই, দিতেই হবে) | image আর তার version, যেমন `ghcr.io/shishirrsiam/gdrive-bridge:v1.5`। `:latest` দেবেন না |
 
 ### Host path
 
@@ -241,7 +241,7 @@ move /outbox/reports        gdrive:servers/${HOST_LABEL}/uploads/reports 30
 | `mount` | FUSE mount |
 | `healthcheck` | healthcheck একবার |
 | `notify-test` | Discord আর webhook-এ একটা test মেসেজ |
-| `token` | নিজের কম্পিউটারে browser দিয়ে Google login করে `rclone.conf` বানায়। চালাতে হয় `docker run --rm -it -p 127.0.0.1:53682:53683 -v "${PWD}:/config/rclone" IMAGE token` দিয়ে ([guide/09](guide/09-token-on-your-computer.md)) |
+| `token` | নিজের কম্পিউটারে browser দিয়ে Google login করে `rclone.conf` বানায়। চালাতে হয় `docker run --rm -it -p 127.0.0.1:53682:53683 -v "${PWD}:/config/rclone" IMAGE token` দিয়ে ([guide/02](guide/02-token-on-your-computer.md)) |
 | `export [DIR]` | deploy ফাইল `DIR`-এ (default `/out`) কপি। `.env`, `jobs.conf`, `rclone/`, override ছোঁয় না |
 | `version` | image version |
 | অন্য যেকোনো কিছু | সরাসরি `rclone`-এ যায়: `lsd gdrive:`, `about gdrive:`, `copy ...`, `config` ... |

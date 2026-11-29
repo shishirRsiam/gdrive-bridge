@@ -39,7 +39,7 @@ last success: 212s ago
 |-----|-----------|--------|
 | প্রতি সপ্তাহ | uploader `healthy`, শেষ run `ok` | `sh scripts/status.sh` |
 | প্রতি সপ্তাহ | সবচেয়ে বেশি বদলানো folder-এ (যেমন database dump) আজকের ফাইল Drive-এ আছে | `sh scripts/drive-ls.sh servers/<HOST_LABEL>/files/<path> 1` |
-| প্রতি মাস | একটা ফাইল আসলে ফেরত আনা যায় | [05-disaster-recovery](05-disaster-recovery.md) বা [guide/08](guide/08-restore.md) |
+| প্রতি মাস | একটা ফাইল আসলে ফেরত আনা যায় | [05-disaster-recovery](05-disaster-recovery.md) বা [guide/09](guide/09-restore.md) |
 | প্রতি মাস | Drive-এ জায়গা আছে | `docker compose run --rm --no-deps uploader about gdrive:` |
 | প্রতি মাস | server-এর disk | `df -h / /srv` |
 | নতুন version এলে | release notes দেখে upgrade | [৪](#৪-upgrade-ও-rollback) |
@@ -61,7 +61,7 @@ sh install.sh             # folder বানায়, বাকি কিছু
 ### server-এর কোনো folder বা ফাইলের ব্যাকআপ যোগ করা
 
 `jobs.conf`-এ এক লাইন: `path /etc/nginx`। বিস্তারিত: [01-configuration §২ক](01-configuration.md#ক-path-host-এর-ফাইল-বা-folder-এর-ব্যাকআপ),
-সহজ ভাষায়: [guide/03](guide/03-add-paths.md)।
+সহজ ভাষায়: [guide/04](guide/04-add-paths.md)।
 
 ### job যোগ করা বা retention বদলানো
 
@@ -92,7 +92,7 @@ docker compose start uploader     # চালু হওয়ার সাথে
 ## ৪. Upgrade ও rollback
 
 ```sh
-sh scripts/update.sh v1.4     # নতুন version
+sh scripts/update.sh v1.5     # নতুন version
 sh scripts/update.sh v1.0     # আগের version-এ ফেরত (একই ভাবে)
 ```
 
@@ -122,7 +122,7 @@ docker compose logs --tail 100 uploader
 
 | error-এ লেখা | কী করবেন |
 |--------------|----------|
-| `invalid_grant`, `token expired`, `empty token` | আবার login: [guide/07](guide/07-problems.md#google-এর-চাবি-বাতিল-invalid_grant-token-expired-empty-token)। তারপর নতুন `rclone.conf` বাকি server-এ কপি করুন |
+| `invalid_grant`, `token expired`, `empty token` | আবার login: [guide/08](guide/08-problems.md#google-এর-চাবি-বাতিল-invalid_grant-token-expired-empty-token)। তারপর নতুন `rclone.conf` বাকি server-এ কপি করুন |
 | `rateLimitExceeded`, `403` | কিছুক্ষণ পরে নিজেই ঠিক হয়। বারবার হলে নিজের client ID ব্যবহার করুন (README §৪), আর `RCLONE_EXTRA_FLAGS`-এ `--tpslimit 4` দিন |
 | `storageQuotaExceeded` | Drive ভরে গেছে: retention কমান, Drive-এর trash খালি করুন, বা storage কিনুন |
 | `remote 'x' is not defined` | `jobs.conf`-এ remote-এর নামে ভুল, অথবা `rclone.conf`-এ সেই remote নেই |
@@ -163,7 +163,7 @@ docker compose logs --tail 30 mount
 - token নিজে নিজেই refresh হয় (প্রায় প্রতি ঘণ্টায়)। হাতে কিছু করতে হয় না।
 - কখনো git, chat, email বা image-এ যাবে না। `.gitignore` আর `.dockerignore`-এ আছে, আর `make check-secrets`
   (CI-তেও চলে) repo-তে এমন কিছু পেলে fail করে। `path` job কখনো `rclone.conf*` বা config folder upload করে না।
-- কোনো server-এ আবার login করলে নতুন `rclone.conf` বাকি server-এও কপি করুন ([guide/06](guide/06-new-server.md))।
+- কোনো server-এ আবার login করলে নতুন `rclone.conf` বাকি server-এও কপি করুন ([guide/07](guide/07-new-server.md))।
 - ফাঁস হয়েছে মনে হলে: Google Account → Security → Third-party access থেকে app-টার access মুছে দিন। তাতে সব
   server-এর access একসাথে বাতিল হয়। তারপর একবার login করে নতুন `rclone.conf` সব server-এ দিন। নিজের Client ID
   থাকলে Cloud Console-এ client secret-ও rotate করুন।

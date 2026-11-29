@@ -127,16 +127,17 @@ if ! $SUDO test -f "$CONF" && [ "$CONF" != "$OLD_CONF" ] && $SUDO test -f "$OLD_
 fi
 if ! $SUDO test -f "$CONF"; then
     cat >&2 <<EOF
-$CONF not found. Copy it from a server that already works
-(docs/guide/06-new-server.md), e.g. from your PC:
-  ssh -p <ssh-port> <user>@<server1> "sudo cat $CONF" > rclone.conf
-  scp -P <port> rclone.conf <user>@<this-server>:/tmp/rclone.conf && rm rclone.conf
-then on this server:
-  sudo install -m 600 /tmp/rclone.conf $CONF && rm /tmp/rclone.conf
-or make a new one on your PC with Docker and a browser
-(docs/guide/09-token-on-your-computer.md):
+$CONF not found. This server needs the Drive key first
+(docs/guide/03-server-setup.md, step 3).
+
+No key yet? Make one on your PC with Docker and a browser (docs/guide/02-token-on-your-computer.md):
   docker run --rm -it -p 127.0.0.1:53682:53683 -v "\${PWD}:/config/rclone" $IMAGE token
-or log in on this server: docker compose --profile setup run --rm config
+Or take it from a server that already works (docs/guide/07-new-server.md).
+
+Then copy it here, from your PC:
+  scp -P <ssh-port> rclone.conf <user>@<this-server>:/tmp/rclone.conf
+and on this server:
+  sudo install -m 600 /tmp/rclone.conf $CONF && rm /tmp/rclone.conf
 Then run this script again.
 EOF
     exit 1

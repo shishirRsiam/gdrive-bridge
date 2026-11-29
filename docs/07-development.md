@@ -47,7 +47,7 @@ KEEP_TEST_DIR=1 sh tests/run.sh       # শেষে temp folder-এর path দ
 push হয়ে যাওয়া image test করতে:
 
 ```sh
-TEST_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.4 sh tests/run.sh
+TEST_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.5 sh tests/run.sh
 ```
 
 ## Test কীভাবে কাজ করে
@@ -104,11 +104,11 @@ check "file arrived" exists "$R/uploads/x.txt"
 git checkout main && git pull
 make lint && make test
 git push origin main
-make release V=v1.4           # tag বানিয়ে push করে
+make release V=v1.5           # tag বানিয়ে push করে
 gh run watch                  # image workflow: checks → build
 ```
 
-তারপর server-এ: `cd /opt/gdrive-bridge && sh scripts/update.sh v1.4`।
+তারপর server-এ: `cd /opt/gdrive-bridge && sh scripts/update.sh v1.5`।
 
 version-এর নিয়ম:
 

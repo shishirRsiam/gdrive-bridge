@@ -11,7 +11,7 @@
 # Extra folders for "copy" jobs go into docker-compose.override.yml next to this
 # file: compose reads it automatically, and updates never overwrite it.
 
-x-image: &image ${GDRIVE_BRIDGE_IMAGE:?set GDRIVE_BRIDGE_IMAGE in .env, e.g. ghcr.io/shishirrsiam/gdrive-bridge:v1.4}
+x-image: &image ${GDRIVE_BRIDGE_IMAGE:?set GDRIVE_BRIDGE_IMAGE in .env, e.g. ghcr.io/shishirrsiam/gdrive-bridge:v1.5}
 
 x-logging: &logging
   driver: json-file

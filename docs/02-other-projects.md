@@ -2,7 +2,7 @@
 
 এই ডকুমেন্টটা তাদের জন্য, যাদের নিজের compose project (কোনো web app, script ...) থেকে
 Google Drive-এ ফাইল পাঠাতে হবে। gdrive-bridge server-এ আগে থেকেই চালু থাকতে হবে
-(`/opt/gdrive-bridge`, দেখুন [guide/01](guide/01-server-setup.md))। সহজ ভাষার সংস্করণ: [guide/05](guide/05-other-app.md)।
+(`/opt/gdrive-bridge`, দেখুন [guide/03](guide/03-server-setup.md))। সহজ ভাষার সংস্করণ: [guide/06](guide/06-other-app.md)।
 
 **মূল কথা:** আপনার project কখনো Google Drive, rclone বা token-এর সাথে সরাসরি কাজ করে না।
 শুধু একটা নির্দিষ্ট local folder-এ ফাইল রাখে। বাকিটা gdrive-bridge করে।
@@ -12,8 +12,8 @@ Google Drive-এ ফাইল পাঠাতে হবে। gdrive-bridge serv
 | দরকার | উপায় | অংশ |
 |-------|-------|-----|
 | app-এর বানানো ফাইল (export, report, dump) Drive-এ **পাঠানো** (পরে server থেকে মুছে যায়) | **Outbox** | [১](#১-outbox-ফাইল-drive-এ-পাঠানো) |
-| server-এর কোনো folder বা ফাইলের **কপি** Drive-এ রাখা (server-এ থেকে যায়) | **`path` লাইন**, compose-এ কিছু করতে হয় না | [configuration §২ক](01-configuration.md#ক-path-host-এর-ফাইল-বা-folder-এর-ব্যাকআপ), [guide/03](guide/03-add-paths.md) |
-| database-এর ব্যাকআপ | আপনার নিজের database backup container dump বানাবে একটা folder-এ, সেই folder `path` দিয়ে, অথবা outbox-এ লিখে | [guide/03](guide/03-add-paths.md#database-এর-ব্যাকআপ) |
+| server-এর কোনো folder বা ফাইলের **কপি** Drive-এ রাখা (server-এ থেকে যায়) | **`path` লাইন**, compose-এ কিছু করতে হয় না | [configuration §২ক](01-configuration.md#ক-path-host-এর-ফাইল-বা-folder-এর-ব্যাকআপ), [guide/04](guide/04-add-paths.md) |
+| database-এর ব্যাকআপ | আপনার নিজের database backup container dump বানাবে একটা folder-এ, সেই folder `path` দিয়ে, অথবা outbox-এ লিখে | [guide/04](guide/04-add-paths.md#database-এর-ব্যাকআপ) |
 | Drive-এর ফাইল পড়া / দেখা | **Mount** (ঐচ্ছিক) | [২](#২-mount-drive-থেকে-পড়া) |
 
 ---
