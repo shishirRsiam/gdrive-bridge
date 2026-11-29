@@ -133,7 +133,10 @@ $CONF not found. Copy it from a server that already works
   scp -P <port> rclone.conf <user>@<this-server>:/tmp/rclone.conf && rm rclone.conf
 then on this server:
   sudo install -m 600 /tmp/rclone.conf $CONF && rm /tmp/rclone.conf
-or log in from scratch: docker compose --profile setup run --rm config
+or make a new one on your PC with Docker and a browser
+(docs/guide/09-token-on-your-computer.md):
+  docker run --rm -it -p 127.0.0.1:53682:53683 -v "\${PWD}:/config/rclone" $IMAGE token
+or log in on this server: docker compose --profile setup run --rm config
 Then run this script again.
 EOF
     exit 1

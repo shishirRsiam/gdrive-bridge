@@ -35,10 +35,10 @@ sudo usermod -aG docker "$USER"
 
 ```sh
 sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/gdrive-bridge
-docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.3 export
+docker run --rm -u "$(id -u):$(id -g)" -v /opt/gdrive-bridge:/out ghcr.io/shishirrsiam/gdrive-bridge:v1.4 export
 ```
 
-✅ শেষে দেখবেন: `exported gdrive-bridge v1.3 deploy files to /out`।
+✅ শেষে দেখবেন: `exported gdrive-bridge v1.4 deploy files to /out`।
 
 ❌ `denied` বা `unauthorized` এলে: প্রোগ্রামটা (image) এখনো private। দুটো উপায়:
 - repo-র মালিককে বলুন GitHub-এ package-টা **public** করে দিতে, অথবা
@@ -78,7 +78,7 @@ nano .env
 
 ```
 HOST_LABEL=server1                                       ← আপনার দেওয়া নাম
-GDRIVE_BRIDGE_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.3
+GDRIVE_BRIDGE_IMAGE=ghcr.io/shishirrsiam/gdrive-bridge:v1.4
 ```
 
 এখন আর কিছু বদলাতে হবে না। `Ctrl+X` দিয়ে বের হয়ে যান (কিছু বদলালে `Ctrl+O`, Enter দিয়ে save করে তারপর)।

@@ -6,6 +6,8 @@
 #   mount               FUSE mount of MOUNT_REMOTE at /data
 #   healthcheck         uploader healthcheck
 #   notify-test         send a test message to Discord / the webhook
+#   token               create rclone.conf on your own computer (browser login),
+#                       see docs/guide/09-token-on-your-computer.md
 #   export [DIR]        copy the deploy files (compose, .env.example, jobs.conf.example,
 #                       install.sh, scripts, examples) to DIR (default /out).
 #                       Never touches an existing .env or jobs.conf.
@@ -38,6 +40,7 @@ case "$cmd" in
     mount) exec /bin/sh "$APP/mount.sh" ;;
     healthcheck) exec /bin/sh "$APP/healthcheck.sh" ;;
     notify-test) exec /bin/sh "$APP/uploader.sh" --notify-test ;;
+    token) exec /bin/sh "$APP/get-token.sh" ;;
     export) shift; export_files "${1:-/out}" ;;
     version) echo "$VERSION" ;;
     *) exec rclone "$@" ;;

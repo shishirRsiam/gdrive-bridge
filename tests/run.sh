@@ -225,6 +225,12 @@ if [ -z "${TEST_IMAGE:-}" ]; then
         grep -qx 'GDRIVE_BRIDGE_IMAGE=ghcr.io/example/gdrive-bridge:test' "$T/export/.env.example"
     check "version command" sh -c "docker run --rm '$IMAGE' version | grep -qx test"
 fi
+docker run --rm "$IMAGE" token >"$T/token1.out" 2>&1 || true
+check "token: refuses without a mounted folder" grep -q 'no folder mounted' "$T/token1.out"
+mkdir -p "$T/tok"
+docker run --rm -v "$T/tok:/config/rclone" "$IMAGE" token </dev/null >"$T/token2.out" 2>&1 || true
+check "token: refuses without a terminal (-it)" grep -q 'add -it' "$T/token2.out"
+check "token: wrote nothing on refusal" missing "$T/tok/rclone.conf"
 check "other commands go to rclone" sh -c "docker run --rm '$IMAGE' --version | grep -q '^rclone v1\.68'"
 
 echo "== path jobs: back up host files and folders by their path"

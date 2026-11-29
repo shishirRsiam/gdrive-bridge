@@ -150,7 +150,7 @@ listener চালান:
 cd /opt/gdrive-bridge
 NET=$(docker compose ps -q uploader | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')
 # একটা terminal-এ (একটা request নিয়ে বন্ধ হয়)
-docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.3 \
+docker run --rm --network "$NET" --name hooktest --entrypoint sh ghcr.io/shishirrsiam/gdrive-bridge:v1.4 \
   -c 'printf "HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n" | nc -l -p 8080'
 ```
 

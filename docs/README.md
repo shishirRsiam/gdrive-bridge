@@ -19,6 +19,7 @@
 | **৬** | (দরকার হলে) নতুন server যোগ করা | [guide/06-new-server](guide/06-new-server.md) |
 | **৭** | সমস্যা হলে কী করবেন | [guide/07-problems](guide/07-problems.md) |
 | **৮** | Drive থেকে ফাইল ফেরত আনা | [guide/08-restore](guide/08-restore.md) |
+| **৯** | (সহজ উপায়) নিজের কম্পিউটারে Google login করে চাবি বানানো, তারপর server-এ কপি। ২-এর চ আর চাবি বাতিল হলে এর বদলে | [guide/09-token-on-your-computer](guide/09-token-on-your-computer.md) |
 
 ## রেফারেন্স
 

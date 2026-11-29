@@ -92,7 +92,7 @@ docker compose start uploader     # চালু হওয়ার সাথে
 ## ৪. Upgrade ও rollback
 
 ```sh
-sh scripts/update.sh v1.3     # নতুন version
+sh scripts/update.sh v1.4     # নতুন version
 sh scripts/update.sh v1.0     # আগের version-এ ফেরত (একই ভাবে)
 ```
 
