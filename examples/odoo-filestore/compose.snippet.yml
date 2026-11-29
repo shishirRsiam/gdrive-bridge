@@ -1,0 +1,41 @@
+# Odoo filestore backup: add this service INTO the Odoo compose project.
+# Every day at BACKUP_TIME it writes
+#   /srv/gdrive-outbox/odoo/odoo-filestore-<db>-YYYYmmdd-HHMM.tar.gz
+# and gdrive-bridge moves it to gdrive:uploads/odoo/.
+#
+# Variables, put them in the Odoo project's .env:
+#   ODOO_DB            database name (= folder in /var/lib/odoo/filestore/)
+#   ODOO_DATA_VOLUME   the volume Odoo mounts at /var/lib/odoo, e.g. the
+#                      named volume "odoo-web-data" or a host path. Look at
+#                      the volumes: of the Odoo service in that compose file.
+#   GDRIVE_BRIDGE_DIR  where the gdrive-bridge repo is cloned on the server
+#   FILESTORE_BACKUP_TIME  optional, default 02:30 (Asia/Dhaka). Pick a time
+#                      close to the Postgres dump so both match.
+
+services:
+  odoo-filestore-backup:
+    image: alpine:3.20.3
+    restart: unless-stopped
+    # root: the filestore belongs to the odoo user (uid 101 in the official image).
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/filestore-backup.sh"]
+    environment:
+      ODOO_DB: ${ODOO_DB:?set ODOO_DB}
+      BACKUP_TIME: ${FILESTORE_BACKUP_TIME:-02:30}
+      RUN_ON_START: "false"
+      TZ: Asia/Dhaka
+    volumes:
+      - ${ODOO_DATA_VOLUME:?set ODOO_DATA_VOLUME}:/var/lib/odoo:ro
+      - /srv/gdrive-outbox/odoo:/outbox
+      - ${GDRIVE_BRIDGE_DIR:?set GDRIVE_BRIDGE_DIR}/examples/odoo-filestore/filestore-backup.sh:/filestore-backup.sh:ro
+      - odoo-filestore-backup-state:/state
+      # alpine has no tzdata; borrow the host's so TZ works.
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  odoo-filestore-backup-state:

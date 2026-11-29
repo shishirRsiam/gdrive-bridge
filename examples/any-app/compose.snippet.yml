@@ -1,0 +1,38 @@
+# How any other compose project on this server uses gdrive-bridge.
+#
+# 1) Outbox (recommended for backups/exports): write files into
+#    /srv/gdrive-outbox/<project>/. The uploader moves them to
+#    gdrive:uploads/<project>/ and deletes the local copy after upload.
+#    - add <project> to OUTBOX_PROJECTS in gdrive-bridge/.env and run
+#      `make setup` once, so the folder exists with the right permissions;
+#    - write as PUID:PGID (or root), the folder is 2775;
+#    - write to "<name>.part" (or .tmp) and rename when complete.
+#
+# 2) Mount (browse/read): bind the WHOLE /mnt/gdrive with :rslave, never a
+#    sub-folder. If the mount restarts, rslave lets the new mount appear in
+#    this container; a sub-folder bind would stay on the dead mount.
+#    Needs `make mount-up` in gdrive-bridge.
+
+services:
+  myapp:
+    image: alpine:3.20.3
+    user: "1000:1000"   # = PUID:PGID of gdrive-bridge
+    volumes:
+      - /srv/gdrive-outbox/myapp:/export
+    # Example: a daily report, written atomically.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        while :; do
+          f=/export/report-$$(date +%Y%m%d-%H%M).txt
+          date > "$$f.part" && mv "$$f.part" "$$f"
+          sleep 86400
+        done
+
+  myapp-reader:
+    image: alpine:3.20.3
+    user: "1000:1000"
+    volumes:
+      - /mnt/gdrive:/gdrive:rslave
+    command: ["sh", "-c", "ls -la /gdrive && sleep infinity"]

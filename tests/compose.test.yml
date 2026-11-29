@@ -1,0 +1,18 @@
+# Test override: adds the fake remote directory and a tiny webhook receiver.
+# Used only by tests/run.sh together with docker-compose.yml.
+services:
+  uploader:
+    volumes:
+      - ${TEST_REMOTE_DIR:?}:/remote
+    environment:
+      RUN_NOW_POLL: "1"
+
+  hook:
+    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    user: "${UPLOADER_USER:-0:0}"
+    entrypoint: ["/bin/sh", "-c"]
+    # Answers one HTTP request and saves it to /out/request.txt.
+    command:
+      - 'printf "HTTP/1.0 200 OK\r\nContent-Length: 0\r\n\r\n" | nc -l -p 8080 > /out/request.txt'
+    volumes:
+      - ${TEST_HOOK_DIR:?}:/out

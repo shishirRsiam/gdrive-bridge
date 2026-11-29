@@ -1,0 +1,6 @@
+.env
+rclone.conf
+state/
+logs/
+*.sql.gz
+*.tar.gz

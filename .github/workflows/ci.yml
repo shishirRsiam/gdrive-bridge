@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: check for secrets
+        run: sh scripts/check-secrets.sh
+      - name: shellcheck + compose config
+        run: sh scripts/lint.sh
+
+  test:
+    runs-on: ubuntu-24.04
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - name: end-to-end tests (fake local remote)
+        run: sh tests/run.sh

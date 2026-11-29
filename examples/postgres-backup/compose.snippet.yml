@@ -1,0 +1,60 @@
+# Postgres backup: add the "pg-backup" service below INTO the existing compose
+# project that runs PostgreSQL (the Odoo / ERP project), not into gdrive-bridge.
+# Then `docker compose up -d pg-backup` in that project.
+#
+# It dumps the database every day to /var/backups/postgres on the host.
+# gdrive-bridge copies /var/backups/postgres/daily to gdrive:pg-backups/daily.
+#
+# Variables, put them in THAT project's .env:
+#   PG_MAJOR         PostgreSQL major version of the server, e.g. 16.
+#                    The image tag must be >= the server version (pg_dump
+#                    cannot dump a newer server). Find it with:
+#                      docker compose exec <db-service> postgres --version
+#   PG_BACKUP_HOST   the Postgres service name in that compose file
+#                    (the name under "services:", e.g. the one you `exec` into)
+#   PG_BACKUP_DB     database(s) to dump, comma separated. List them with:
+#                      docker compose exec <db-service> psql -U <user> -l
+#   PG_BACKUP_USER   the database user. Find it with:
+#                      docker compose exec <db-service> env | grep POSTGRES_USER
+#                    For Odoo this is usually "odoo", not "postgres".
+#   POSTGRES_PASSWORD  normally already in that project's .env (the Odoo
+#                    stack uses it for the db service). Never write it inline here.
+#
+# Retention on the server: 7 daily, 4 weekly, 6 monthly dumps. The weekly and
+# monthly files are hard links to daily ones (no extra disk), and daily/
+# contains a <db>-latest.sql.gz symlink. gdrive-bridge only uploads daily/
+# and skips symlinks.
+
+services:
+  pg-backup:
+    image: prodrigestivill/postgres-backup-local:${PG_MAJOR:?set PG_MAJOR to the server major version}
+    restart: unless-stopped
+    # depends_on: [<db-service>]      # uncomment and put your Postgres service name
+    environment:
+      POSTGRES_HOST: ${PG_BACKUP_HOST:?set PG_BACKUP_HOST to the Postgres service name}
+      POSTGRES_DB: ${PG_BACKUP_DB:?set PG_BACKUP_DB}
+      POSTGRES_USER: ${PG_BACKUP_USER:?set PG_BACKUP_USER}
+      # Option A: password from this project's .env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be in this project's .env}
+      # Option B: a password file instead of A (remove POSTGRES_PASSWORD above):
+      # POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+      POSTGRES_EXTRA_OPTS: "-Z1"
+      SCHEDULE: "@daily"
+      BACKUP_KEEP_DAYS: 7
+      BACKUP_KEEP_WEEKS: 4
+      BACKUP_KEEP_MONTHS: 6
+      HEALTHCHECK_PORT: 8080
+      TZ: Asia/Dhaka
+    # secrets: [pg_password]          # Option B
+    volumes:
+      - /var/backups/postgres:/backups
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Option B only:
+# secrets:
+#   pg_password:
+#     file: ./secrets/pg_password.txt   # chmod 600, git-ignored

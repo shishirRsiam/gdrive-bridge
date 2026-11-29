@@ -1,0 +1,108 @@
+# gdrive-bridge: one place that sends files from every compose project on this
+# server to Google Drive through rclone.
+#
+#   docker compose up -d                      -> uploader only
+#   docker compose --profile mount up -d      -> uploader + FUSE mount
+#   docker compose --profile setup run --rm config   -> interactive rclone config
+#
+# All settings come from .env (see .env.example).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# rclone refreshes the Google OAuth access token about every hour and writes
+# the new token back into rclone.conf. That is why the config DIRECTORY is
+# mounted read-write (not the single file, and not :ro): rclone saves the
+# config by writing a temp file next to it and renaming it, which needs a
+# writable directory. A read-only mount would make every refresh fail and the
+# refresh token would eventually look "expired".
+x-rclone-config: &rclone-config "${RCLONE_CONFIG_DIR:-/opt/rclone}:/config/rclone"
+
+services:
+  uploader:
+    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    restart: unless-stopped
+    init: true
+    # root by default: it must read and rewrite the root-owned, mode-600 rclone.conf.
+    user: "${UPLOADER_USER:-0:0}"
+    entrypoint: ["/bin/sh", "/app/uploader.sh"]
+    command: []
+    stop_grace_period: 30s
+    environment:
+      TZ: ${TZ:-Asia/Dhaka}
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      RCLONE_CACHE_DIR: /tmp/rclone-cache
+      JOBS_FILE: /etc/gdrive-bridge/jobs.conf
+      STATE_DIR: /state
+      LOG_DIR: /logs
+      UPLOAD_INTERVAL: ${UPLOAD_INTERVAL:-300}
+      MIN_AGE: ${MIN_AGE:-2m}
+      UPLOAD_EXCLUDES: ${UPLOAD_EXCLUDES-*.part,*.tmp,.~*}
+      RCLONE_LOG_LEVEL: ${RCLONE_LOG_LEVEL:-INFO}
+      RCLONE_EXTRA_FLAGS: ${RCLONE_EXTRA_FLAGS:-}
+      LOG_MAX_BYTES: ${LOG_MAX_BYTES:-5242880}
+      HEALTH_REMOTE: ${HEALTH_REMOTE-gdrive:}
+      HEALTH_MAX_AGE: ${HEALTH_MAX_AGE:-}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+      NOTIFY_ON: ${NOTIFY_ON:-failure}
+      NOTIFY_AUTH_HEADER: ${NOTIFY_AUTH_HEADER:-}
+      HOST_LABEL: ${HOST_LABEL:-gdrive-bridge}
+    volumes:
+      - *rclone-config
+      - ./bin:/app:ro
+      - ${JOBS_FILE:-./jobs.conf}:/etc/gdrive-bridge/jobs.conf:ro
+      - ${OUTBOX_DIR:-/srv/gdrive-outbox}:/outbox
+      - ${PG_BACKUP_DIR:-/var/backups/postgres}:/pg-backups:ro
+      - ${STATE_DIR:-/srv/gdrive-bridge/state}:/state
+      - ${LOG_DIR:-/srv/gdrive-bridge/logs}:/logs
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/app/healthcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  mount:
+    profiles: ["mount"]
+    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/app/mount.sh"]
+    command: []
+    cap_add: [SYS_ADMIN]
+    devices: ["/dev/fuse:/dev/fuse"]
+    security_opt: ["apparmor:unconfined"]
+    stop_grace_period: 30s
+    environment:
+      TZ: ${TZ:-Asia/Dhaka}
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      MOUNT_REMOTE: ${MOUNT_REMOTE:-gdrive:}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      RCLONE_LOG_LEVEL: ${RCLONE_LOG_LEVEL:-INFO}
+      MOUNT_EXTRA_FLAGS: ${MOUNT_EXTRA_FLAGS:-}
+    volumes:
+      - *rclone-config
+      - ./bin:/app:ro
+      # rshared: the FUSE mount made inside the container shows up on the host.
+      - ${MOUNT_DIR:-/mnt/gdrive}:/data:rshared
+      - ${RCLONE_CACHE_DIR:-/var/cache/rclone}:/cache
+    logging: *logging
+
+  config:
+    profiles: ["setup"]
+    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    # host network: the OAuth callback listens on 127.0.0.1:53682 of the
+    # server, reachable from your laptop through an SSH tunnel (see README).
+    network_mode: host
+    stdin_open: true
+    tty: true
+    environment:
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+    volumes:
+      - *rclone-config
+    command: ["config"]
+    logging: *logging
