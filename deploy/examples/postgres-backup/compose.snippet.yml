@@ -3,7 +3,8 @@
 # Then `docker compose up -d pg-backup` in that project.
 #
 # It dumps the database every day to /var/backups/postgres on the host.
-# gdrive-bridge copies /var/backups/postgres/daily to gdrive:pg-backups/daily.
+# gdrive-bridge copies /var/backups/postgres/daily to
+# gdrive:servers/<HOST_LABEL>/pg-backups/daily.
 #
 # Variables, put them in THAT project's .env:
 #   PG_MAJOR         PostgreSQL major version of the server, e.g. 16.

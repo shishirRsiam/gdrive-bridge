@@ -1,11 +1,15 @@
-# gdrive-bridge: one place that sends files from every compose project on this
-# server to Google Drive through rclone.
+# gdrive-bridge: sends files from every compose project on this server to
+# Google Drive through rclone. Identical on every server. Per-server settings
+# live in .env and jobs.conf next to this file.
 #
-#   docker compose up -d                      -> uploader only
-#   docker compose --profile mount up -d      -> uploader + FUSE mount
-#   docker compose --profile setup run --rm config   -> interactive rclone config
+#   docker compose up -d                              -> uploader only
+#   docker compose --profile mount up -d mount        -> + FUSE mount
+#   docker compose --profile setup run --rm config    -> interactive rclone config
+#   docker compose pull && docker compose up -d       -> after changing the version in .env
 #
-# All settings come from .env (see .env.example).
+# All code is inside the image (GDRIVE_BRIDGE_IMAGE). Pin a version tag, never :latest.
+
+x-image: &image ${GDRIVE_BRIDGE_IMAGE:?set GDRIVE_BRIDGE_IMAGE in .env, e.g. ghcr.io/shishirrsiam/gdrive-bridge:v1.0}
 
 x-logging: &logging
   driver: json-file
@@ -23,13 +27,12 @@ x-rclone-config: &rclone-config "${RCLONE_CONFIG_DIR:-/opt/rclone}:/config/rclon
 
 services:
   uploader:
-    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    image: *image
     restart: unless-stopped
     init: true
     # root by default: it must read and rewrite the root-owned, mode-600 rclone.conf.
     user: "${UPLOADER_USER:-0:0}"
-    entrypoint: ["/bin/sh", "/app/uploader.sh"]
-    command: []
+    command: ["uploader"]
     stop_grace_period: 30s
     environment:
       TZ: ${TZ:-Asia/Dhaka}
@@ -38,6 +41,8 @@ services:
       JOBS_FILE: /etc/gdrive-bridge/jobs.conf
       STATE_DIR: /state
       LOG_DIR: /logs
+      # Required: jobs.conf puts this into the Drive paths (servers/<HOST_LABEL>/...).
+      HOST_LABEL: ${HOST_LABEL:?set HOST_LABEL in .env (a unique name per server)}
       UPLOAD_INTERVAL: ${UPLOAD_INTERVAL:-300}
       MIN_AGE: ${MIN_AGE:-2m}
       UPLOAD_EXCLUDES: ${UPLOAD_EXCLUDES-*.part,*.tmp,.~*}
@@ -49,10 +54,8 @@ services:
       NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
       NOTIFY_ON: ${NOTIFY_ON:-failure}
       NOTIFY_AUTH_HEADER: ${NOTIFY_AUTH_HEADER:-}
-      HOST_LABEL: ${HOST_LABEL:-gdrive-bridge}
     volumes:
       - *rclone-config
-      - ./bin:/app:ro
       - ${JOBS_FILE:-./jobs.conf}:/etc/gdrive-bridge/jobs.conf:ro
       - ${OUTBOX_DIR:-/srv/gdrive-outbox}:/outbox
       - ${PG_BACKUP_DIR:-/var/backups/postgres}:/pg-backups:ro
@@ -68,10 +71,9 @@ services:
 
   mount:
     profiles: ["mount"]
-    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    image: *image
     restart: unless-stopped
-    entrypoint: ["/bin/sh", "/app/mount.sh"]
-    command: []
+    command: ["mount"]
     cap_add: [SYS_ADMIN]
     devices: ["/dev/fuse:/dev/fuse"]
     security_opt: ["apparmor:unconfined"]
@@ -86,7 +88,6 @@ services:
       MOUNT_EXTRA_FLAGS: ${MOUNT_EXTRA_FLAGS:-}
     volumes:
       - *rclone-config
-      - ./bin:/app:ro
       # rshared: the FUSE mount made inside the container shows up on the host.
       - ${MOUNT_DIR:-/mnt/gdrive}:/data:rshared
       - ${RCLONE_CACHE_DIR:-/var/cache/rclone}:/cache
@@ -94,7 +95,7 @@ services:
 
   config:
     profiles: ["setup"]
-    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    image: *image
     # host network: the OAuth callback listens on 127.0.0.1:53682 of the
     # server, reachable from your laptop through an SSH tunnel (see README).
     network_mode: host

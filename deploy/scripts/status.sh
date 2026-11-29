@@ -1,7 +1,7 @@
 #!/bin/sh
 # Shows the last run, the containers and the last log lines.
 set -eu
-# shellcheck source=scripts/lib.sh
+# shellcheck source=deploy/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
 
 STATE_DIR=$(env_get STATE_DIR /srv/gdrive-bridge/state)

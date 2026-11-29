@@ -5,7 +5,7 @@
 #   scripts/drive-ls.sh pg-backups/daily      -> gdrive:pg-backups/daily
 #   scripts/drive-ls.sh gdrive:uploads 2      -> max depth 2
 set -eu
-# shellcheck source=scripts/lib.sh
+# shellcheck source=deploy/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
 
 path=${1:-}

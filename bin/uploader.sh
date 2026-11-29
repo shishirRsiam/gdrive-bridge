@@ -35,7 +35,9 @@ NOTIFY_WEBHOOK_URL=${NOTIFY_WEBHOOK_URL:-}
 NOTIFY_ON=${NOTIFY_ON:-failure}
 NOTIFY_AUTH_HEADER=${NOTIFY_AUTH_HEADER:-}
 NOTIFY_TIMEOUT=${NOTIFY_TIMEOUT:-15}
-HOST_LABEL=${HOST_LABEL:-$(hostname)}
+# Name of this server. jobs.conf may use ${HOST_LABEL} in paths, e.g.
+# gdrive:servers/${HOST_LABEL}/pg-backups, so servers never overwrite each other.
+HOST_LABEL=${HOST_LABEL:-}
 
 LOCK_DIR="$STATE_DIR/.lock"
 RUN_NOW_FLAG="$STATE_DIR/run-now"
@@ -67,6 +69,11 @@ iso_now() {
 
 json_esc() {
     printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\000-\037'
+}
+
+# HOST_LABEL is used in remote paths: one plain path segment, explicitly set.
+host_label_ok() {
+    case "$HOST_LABEL" in '' | CHANGE_ME | . | .. | *[!A-Za-z0-9._-]*) return 1 ;; *) return 0 ;; esac
 }
 
 is_uint() {
@@ -311,11 +318,24 @@ run_once() {
         # Read the jobs into a file first: job runs must not consume this loop's stdin.
         grep -v '^[[:space:]]*#' "$JOBS_FILE" | grep -v '^[[:space:]]*$' >"$TMP/jobs.list" || true
         while IFS= read -r _line; do
+            _label_err=""
+            # shellcheck disable=SC2016  # the literal text ${HOST_LABEL}
+            case "$_line" in *'${HOST_LABEL}'*)
+                if host_label_ok; then
+                    _line=$(printf '%s\n' "$_line" | sed "s/\${HOST_LABEL}/$HOST_LABEL/g")
+                else
+                    _label_err="HOST_LABEL is empty or invalid ('$HOST_LABEL'): set it in .env (letters, digits, . _ -)"
+                fi
+                ;;
+            esac
             # shellcheck disable=SC2086
             set -- $_line
             _n=$((_n + 1))
             log "job $_n: $*"
-            if [ $# -lt 3 ] || [ $# -gt 4 ]; then
+            if [ -n "$_label_err" ]; then
+                # Never fall back to a shared path: that is how servers overwrite each other.
+                J_STATUS=fail J_FILES=0 J_BYTES=0 J_DELETED=0 J_ERR=$_label_err
+            elif [ $# -lt 3 ] || [ $# -gt 4 ]; then
                 J_STATUS=fail J_FILES=0 J_BYTES=0 J_DELETED=0
                 J_ERR="bad line, expected: <mode> <path> <remote> [retention_days]"
             else
@@ -337,7 +357,7 @@ run_once() {
     _dur=$(($(date +%s) - _t0))
     _prev=$(cat "$STATE_DIR/last_status" 2>/dev/null || true)
     {
-        printf '{\n  "service": "gdrive-bridge",\n  "host": "%s",\n' "$(json_esc "$HOST_LABEL")"
+        printf '{\n  "service": "gdrive-bridge",\n  "host": "%s",\n' "$(json_esc "${HOST_LABEL:-$(hostname)}")"
         printf '  "trigger": "%s",\n  "started_at": "%s",\n  "finished_at": "%s",\n' "$_trigger" "$_started" "$_finished"
         printf '  "duration_seconds": %s,\n  "status": "%s",\n' "$_dur" "$_overall"
         printf '  "remote_check": {"target": "%s", "status": "%s", "error": "%s"},\n' \

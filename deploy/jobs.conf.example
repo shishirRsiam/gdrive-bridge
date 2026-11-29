@@ -1,4 +1,4 @@
-# gdrive-bridge jobs. One job per line:
+# gdrive-bridge jobs (copy to jobs.conf). One job per line:
 #
 #   <mode> <path_in_container> <remote_path> [retention_days]
 #
@@ -8,12 +8,17 @@
 #   retention_days  optional: afterwards delete remote files older than N days
 #                   (by modification time) and remove empty remote folders.
 #
+# ${HOST_LABEL} is replaced by HOST_LABEL from .env. Keep it in every remote
+# path: when several servers upload to the same Drive, each one gets its own
+# folder (gdrive:servers/<HOST_LABEL>/...) and nothing is overwritten. If
+# HOST_LABEL is missing, these jobs fail instead of writing to a shared folder.
+#
 # Paths are container paths: /outbox and /pg-backups (read-only) are mounted
 # by docker-compose.yml. Paths with spaces are not supported.
 # Jobs run in order; a failing job does not stop the next one.
 
-move /outbox                 gdrive:uploads            90
+move /outbox             gdrive:servers/${HOST_LABEL}/uploads            90
 
 # Only daily/: postgres-backup-local hard-links the same dump into daily/,
 # weekly/ and monthly/, so uploading all three would store each dump 3 times.
-copy /pg-backups/daily       gdrive:pg-backups/daily   60
+copy /pg-backups/daily   gdrive:servers/${HOST_LABEL}/pg-backups/daily   60

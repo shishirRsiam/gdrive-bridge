@@ -1,8 +1,9 @@
 # shellcheck shell=sh
-# Shared helpers for scripts/*.sh. Source it, do not run it.
+# Shared helpers for the deploy scripts. Source it, do not run it.
+# DEPLOY_DIR = the directory with docker-compose.yml and .env (/opt/gdrive-bridge).
 
-REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
-ENV_FILE=${ENV_FILE:-$REPO_DIR/.env}
+DEPLOY_DIR=${DEPLOY_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
+ENV_FILE=${ENV_FILE:-$DEPLOY_DIR/.env}
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 ok() { printf '\033[1;32m ok\033[0m %s\n' "$*"; }
@@ -24,9 +25,14 @@ env_get() {
     printf '%s' "$_v"
 }
 
-# docker compose for this repo, whatever the current directory is.
+# docker compose for this deploy dir, whatever the current directory is.
 dc() {
-    docker compose --project-directory "$REPO_DIR" -f "$REPO_DIR/docker-compose.yml" "$@"
+    docker compose --project-directory "$DEPLOY_DIR" -f "$DEPLOY_DIR/docker-compose.yml" "$@"
+}
+
+# HOST_LABEL becomes a Drive folder name: one plain path segment.
+valid_label() {
+    case "$1" in '' | CHANGE_ME | . | .. | *[!A-Za-z0-9._-]*) return 1 ;; *) return 0 ;; esac
 }
 
 uploader_running() {

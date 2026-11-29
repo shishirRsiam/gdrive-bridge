@@ -1,0 +1,10 @@
+.git
+.github
+tests
+**/.env
+deploy/jobs.conf
+**/rclone.conf
+**/*.sql.gz
+**/*.tar.gz
+state
+logs

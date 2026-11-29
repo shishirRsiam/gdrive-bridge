@@ -14,7 +14,7 @@
 # restore_test_ and must differ from PG_DB.
 #
 # Options (defaults from .env):
-#   --remote gdrive:pg-backups/daily   (RESTORE_REMOTE)
+#   --remote REMOTE   (RESTORE_REMOTE, default gdrive:servers/<HOST_LABEL>/pg-backups/daily)
 #   --match '*.sql.gz'                 file pattern
 #   --compose-file PATH                (PG_COMPOSE_FILE)
 #   --service NAME                     (PG_SERVICE)
@@ -22,10 +22,15 @@
 #   --prod-db NAME                     (PG_DB)
 #   --keep                             keep the downloaded file
 set -eu
-# shellcheck source=scripts/lib.sh
+# shellcheck source=deploy/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
 
-REMOTE=$(env_get RESTORE_REMOTE gdrive:pg-backups/daily)
+REMOTE=$(env_get RESTORE_REMOTE "")
+if [ -z "$REMOTE" ]; then
+    _label=$(env_get HOST_LABEL "")
+    valid_label "$_label" || die "set HOST_LABEL (or RESTORE_REMOTE) in .env"
+    REMOTE="gdrive:servers/$_label/pg-backups/daily"
+fi
 PG_COMPOSE_FILE=$(env_get PG_COMPOSE_FILE "")
 PG_SERVICE=$(env_get PG_SERVICE "")
 PG_USER=$(env_get PG_USER "")

@@ -2,16 +2,16 @@
 #
 # 1) Outbox (recommended for backups/exports): write files into
 #    /srv/gdrive-outbox/<project>/. The uploader moves them to
-#    gdrive:uploads/<project>/ and deletes the local copy after upload.
-#    - add <project> to OUTBOX_PROJECTS in gdrive-bridge/.env and run
-#      `make setup` once, so the folder exists with the right permissions;
+#    gdrive:servers/<HOST_LABEL>/uploads/<project>/ and deletes the local copy after upload.
+#    - add <project> to OUTBOX_PROJECTS in /opt/gdrive-bridge/.env and run
+#      `sh install.sh` once, so the folder exists with the right permissions;
 #    - write as PUID:PGID (or root), the folder is 2775;
 #    - write to "<name>.part" (or .tmp) and rename when complete.
 #
 # 2) Mount (browse/read): bind the WHOLE /mnt/gdrive with :rslave, never a
 #    sub-folder. If the mount restarts, rslave lets the new mount appear in
 #    this container; a sub-folder bind would stay on the dead mount.
-#    Needs `make mount-up` in gdrive-bridge.
+#    Needs: cd /opt/gdrive-bridge && docker compose --profile mount up -d mount
 
 services:
   myapp:

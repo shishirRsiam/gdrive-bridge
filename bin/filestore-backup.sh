@@ -10,6 +10,7 @@
 #   RUN_ON_START    "true" = also back up right after start (default false)
 #   FILESTORE_ROOT  default /var/lib/odoo/filestore (mounted read-only)
 #   OUT_DIR         default /outbox (= /srv/gdrive-outbox/odoo on the host)
+# Runs inside the gdrive-bridge image: `command: ["filestore"]`.
 #   STATE_FILE      remembers the day of the last backup (default /state/last-day)
 set -u
 

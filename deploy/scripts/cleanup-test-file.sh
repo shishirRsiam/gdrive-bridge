@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-off: removes the test file from the first manual upload test.
 set -eu
-# shellcheck source=scripts/lib.sh
+# shellcheck source=deploy/scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
 
 TARGET=${1:-gdrive:pg-backups/test.txt}

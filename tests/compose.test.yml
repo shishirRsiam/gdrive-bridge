@@ -8,7 +8,7 @@ services:
       RUN_NOW_POLL: "1"
 
   hook:
-    image: ${RCLONE_IMAGE:-rclone/rclone:1.68.2}
+    image: ${GDRIVE_BRIDGE_IMAGE:?}
     user: "${UPLOADER_USER:-0:0}"
     entrypoint: ["/bin/sh", "-c"]
     # Answers one HTTP request and saves it to /out/request.txt.

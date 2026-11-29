@@ -2,7 +2,9 @@ name: ci
 
 on:
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call:
 
 jobs:
   lint:
@@ -19,5 +21,5 @@ jobs:
     needs: lint
     steps:
       - uses: actions/checkout@v4
-      - name: end-to-end tests (fake local remote)
+      - name: end-to-end tests (builds the image, fake local remote)
         run: sh tests/run.sh
